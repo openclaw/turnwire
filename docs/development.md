@@ -6,6 +6,11 @@ with `gofmt`. Run `python3 -I scripts/smoke.py ./turnwire` to exercise the built
 CLI and two MCP endpoints against a synthetic loopback guard without credentials.
 CI runs this proof on macOS and Linux with both supported Go series.
 
+The MCP SDK remains at v1.8.0: v1.9.0 suppresses cancelled-call responses before
+the bounded stdio stream can retire their admission slots. Keep
+`TestCancelledSDKCallsReleaseAdmission` passing when upgrading the SDK, including
+cancellations before dispatch and handlers that finish after cancellation.
+
 Use the latest patch release of a supported Go series. CI also checks reachable
 vulnerabilities on Linux for both series with
 `go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...`.
