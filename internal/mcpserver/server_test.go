@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/mailbox"
@@ -19,6 +20,64 @@ import (
 type stubChannel struct {
 	input  mailbox.SendInput
 	output mailbox.SendOutput
+}
+
+type cancellationChannel struct {
+	stubChannel
+	started  chan struct{}
+	finished chan struct{}
+}
+
+func (s *cancellationChannel) Send(ctx context.Context, _ mailbox.SendInput) (mailbox.SendOutput, error) {
+	s.started <- struct{}{}
+	<-ctx.Done()
+	s.finished <- struct{}{}
+	return mailbox.SendOutput{}, ctx.Err()
+}
+
+func TestCancelledSDKCallsReleaseAdmission(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	inputReader, input := io.Pipe()
+	output := &lockedWriteCloser{}
+	stream := newLimitedStream(inputReader, output, 6)
+	channel := &cancellationChannel{started: make(chan struct{}, 1), finished: make(chan struct{}, 1)}
+	done := make(chan error, 1)
+	go func() {
+		done <- New(channel, "test").Run(ctx, &mcp.IOTransport{Reader: stream, Writer: stream})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = input.Close()
+		_ = stream.Close()
+		<-done
+	})
+	write := func(message jsonrpc.Message) {
+		t.Helper()
+		if _, err := io.WriteString(input, messageFrame(t, message)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 8; i++ {
+		id := mustID(t, i)
+		write(&jsonrpc.Request{ID: id, Method: "tools/call", Params: json.RawMessage(`{"name":"send_message","arguments":{"destination":"peer","text":"hello","request_id":"cancel-test"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}`)})
+		select {
+		case <-channel.started:
+		case <-ctx.Done():
+			t.Fatal("cancelled calls exhausted admission slots")
+		}
+		params, err := json.Marshal(map[string]any{"requestId": id.Raw()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(&jsonrpc.Request{Method: "notifications/cancelled", Params: params})
+		select {
+		case <-channel.finished:
+		case <-ctx.Done():
+			t.Fatal("handler did not observe cancellation")
+		}
+		waitForLimiterCounts(t, stream, 0, 0)
+	}
 }
 
 func (s *stubChannel) Send(_ context.Context, input mailbox.SendInput) (mailbox.SendOutput, error) {
