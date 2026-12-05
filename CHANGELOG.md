@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-- Guard MCP SDK upgrades against cancelled requests exhausting stdio admission slots; retain v1.8.0 while v1.9.0 fails the transport regression test.
-- Refresh the pinned Go setup action to v7.1.0 for CI and release builds, thanks @dependabot.
-- Refresh OAuth2, concurrency, and Go tooling dependencies while preserving Go 1.26 source support.
+## 0.1.9 - 2026-12-05
+
+**Highlights:** Address GO-2026-6859 with patched Go toolchains and guard against cancelled MCP requests exhausting admission slots.
+
 - Build with patched Go 1.27.4 on Linux and Go 1.26.11 on macOS to address GO-2026-6859 while preserving Go 1.26 source and macOS 12 support.
+- Guard MCP SDK upgrades against cancelled requests exhausting stdio admission slots; retain v1.8.0 while v1.9.0 fails the transport regression test.
+- Refresh OAuth2, concurrency, and Go tooling dependencies while preserving Go 1.26 source support.
 - Refresh OS support to `golang.org/x/sys` v0.50.0, thanks @dependabot.
+- Refresh the pinned Go setup action to v7.1.0 for CI and release builds, thanks @dependabot.
 
 ## 0.1.8 - 2026-10-23
 
