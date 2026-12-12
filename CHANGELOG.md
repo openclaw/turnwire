@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Build with Go 1.27.5 on Linux and Go 1.26.12 on macOS to fix reachable standard-library vulnerabilities while preserving Go 1.26 source and macOS 12 support.
+- Refresh OS support to `golang.org/x/sys` v0.51.0, thanks @dependabot. #62
+
 ## 0.1.9 - 2026-12-05
 
 **Highlights:** Address GO-2026-6859 with patched Go toolchains and guard against cancelled MCP requests exhausting admission slots.
