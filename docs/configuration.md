@@ -68,12 +68,9 @@ Each peer binds an allowed name to a raw-base64 Ed25519 public key. Duplicate
 names, self-peers, malformed keys, and unconfigured destinations fail closed.
 Add peers with `turnwire peer add NAME PUBLIC_KEY`.
 
-`turnwire identity rotate --force --output PATH` writes a transition signed by
-both old and new keys, then replaces the local key. Transfer that JSON out of
-band and run `turnwire peer rotate NAME ROTATION_FILE` on every peer. `turnwire identity
-revoke --force --output PATH` writes a signed certificate/checkpoint bundle and
-destroys the local key;
-remove the peer pin with `turnwire peer remove --force NAME`.
+`turnwire identity rotate --force --output PATH` records a transition signed by both keys, replaces the local key, and publishes the certificate. Transfer that JSON out of band and run `turnwire peer rotate NAME ROTATION_FILE` on every peer. `turnwire identity revoke --force --output PATH` records a signed certificate and checkpoint, destroys the local key, and publishes the bundle. Remove the peer pin with `turnwire peer remove --force NAME`.
+
+After an interruption, rerun the same operation. A committed key change recovers its exact signed certificate from the audit log. An existing output with different contents is preserved. Choose a fresh output path if the requested path is occupied. If recording completion exceeds the audit quota, increase the quota and retry. Once completion is recorded, a new operation requires a fresh output path.
 
 Changing the identity name while reusing a private key changes the signed
 logical identity. Treat that as key management; update both peers explicitly.

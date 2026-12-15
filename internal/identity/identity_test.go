@@ -134,7 +134,7 @@ func TestLoadRejectsInconsistentPrivateKey(t *testing.T) {
 	if _, err := LoadOrCreate(dir, "work", true); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, keyFileName)
+	path := filepath.Join(dir, KeyFileName)
 	key, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

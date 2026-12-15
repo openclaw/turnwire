@@ -1,0 +1,120 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/openclaw/turnwire/internal/identity"
+)
+
+func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
+	for _, op := range []string{"rotate", "revoke"} {
+		t.Run(op, func(t *testing.T) {
+			root := t.TempDir()
+			opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
+			if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			cfg, dir, log, err := openIdentityOperation(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer log.Close()
+			var expected []byte
+			var oldKey, newKey string
+			if op == "rotate" {
+				plan, err := identity.PrepareRotation(dir, "peer", time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := plan.Certificate()
+				oldKey, newKey = r.PreviousPublicKey, r.NewPublicKey
+				p, err := saveLifecycleIntent(log, cfg, op, oldKey, newKey, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				expected = []byte(p.certificate + "\n")
+				if err := plan.Commit(); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				plan, err := identity.PrepareRevocation(dir, "peer", time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := plan.Certificate()
+				oldKey = r.PublicKey
+				s, err := identity.LoadOrCreate(dir, "peer", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				n, head, err := log.Head()
+				if err != nil {
+					t.Fatal(err)
+				}
+				c, err := s.Checkpoint(n, head, strings.Repeat("a", 64), time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				p, err := saveLifecycleIntent(log, cfg, op, oldKey, "", map[string]any{"revocation": r, "checkpoint": c})
+				if err != nil {
+					t.Fatal(err)
+				}
+				expected = []byte(p.certificate + "\n")
+				if err := plan.Commit(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := log.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := runInit([]string{"--force", "--identity", "peer"}, opts, io.Discard); err == nil {
+				t.Fatal("init bypassed a committed pending certificate")
+			}
+			path := filepath.Join(root, "certificate.json")
+			if err := os.WriteFile(path, []byte("unrelated"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			retry := func(out string) error { return runIdentity([]string{op, "--force", "--output", out}, opts, io.Discard) }
+			if err := retry(path); !errors.Is(err, os.ErrExist) {
+				t.Fatalf("conflicting certificate: %v", err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || string(data) != "unrelated" {
+				t.Fatal("recovery replaced unrelated output")
+			}
+			if err := retry(filepath.Join(dir, identity.KeyFileName)); err == nil {
+				t.Fatal("recovered certificate into the signing key")
+			}
+			// Simulate a durable publication just before the completion append.
+			path = filepath.Join(root, "published.json")
+			if err := os.WriteFile(path, expected, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := retry(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := retry(path); !errors.Is(err, os.ErrExist) {
+				t.Fatalf("completed output accepted again: %v", err)
+			}
+			data, err = os.ReadFile(path)
+			if err != nil || !bytes.Equal(data, expected) || !json.Valid(data) {
+				t.Fatal("recovery changed the certificate")
+			}
+			s, err := identity.LoadOrCreate(dir, "peer", false)
+			if op == "rotate" && (err != nil || s.PublicKey() != newKey) {
+				t.Fatal("retry rotated twice")
+			}
+			if op == "revoke" && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("retry restored the revoked key")
+			}
+		})
+	}
+}

@@ -272,10 +272,15 @@ func (w errWriter) Write([]byte) (int, error) {
 
 func TestLifecycleCertificateKeepsExistingOutput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "certificate.json")
-	if err := writeLifecycleCertificate(path, "first"); err != nil {
+	dst, err := openCertificateOutput(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeLifecycleCertificate(path, "second"); !errors.Is(err, os.ErrExist) {
+	defer dst.parent.Close()
+	if err := dst.publish([]byte(`"first"`), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.publish([]byte(`"second"`), false); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second publication: %v", err)
 	}
 	data, err := os.ReadFile(path)

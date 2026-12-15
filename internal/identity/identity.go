@@ -17,7 +17,8 @@ import (
 	"github.com/openclaw/turnwire/internal/securestore"
 )
 
-const keyFileName = "identity.ed25519"
+// KeyFileName is the reserved private signing-key entry in the state directory.
+const KeyFileName = "identity.ed25519"
 
 // Signer owns one endpoint's private signing key.
 type Signer struct {
@@ -32,7 +33,7 @@ func LoadOrCreate(auditDir, name string, create bool) (*Signer, error) {
 		return nil, err
 	}
 	defer store.Close()
-	key, err := store.Read(keyFileName)
+	key, err := store.Read(KeyFileName)
 	if err != nil {
 		if !create || !errors.Is(err, os.ErrNotExist) {
 			return nil, fmt.Errorf("load identity key: %w", err)
@@ -47,7 +48,7 @@ func createKey(store *securestore.Store, name string) (*Signer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("generate identity key: %w", err)
 	}
-	if err := store.Create(keyFileName, privateKey); err != nil {
+	if err := store.Create(KeyFileName, privateKey); err != nil {
 		return nil, fmt.Errorf("store identity key: %w", err)
 	}
 	return newSigner(name, privateKey)
@@ -196,7 +197,7 @@ func PrepareRotation(auditDir, name string, now time.Time) (*RotationPlan, error
 		return nil, err
 	}
 	defer store.Close()
-	oldBytes, err := store.Read(keyFileName)
+	oldBytes, err := store.Read(KeyFileName)
 	if err != nil {
 		return nil, fmt.Errorf("load identity key: %w", err)
 	}
@@ -242,7 +243,7 @@ func (p *RotationPlan) Commit() error {
 		return err
 	}
 	defer store.Close()
-	current, err := store.Read(keyFileName)
+	current, err := store.Read(KeyFileName)
 	if err != nil {
 		return fmt.Errorf("load identity key: %w", err)
 	}
@@ -253,7 +254,7 @@ func (p *RotationPlan) Commit() error {
 	if currentSigner.PublicKey() != p.rotation.PreviousPublicKey {
 		return errors.New("identity changed after rotation was prepared")
 	}
-	if err := store.Replace(keyFileName, p.newPrivateKey); err != nil {
+	if err := store.Replace(KeyFileName, p.newPrivateKey); err != nil {
 		return fmt.Errorf("replace identity key: %w", err)
 	}
 	clear(p.newPrivateKey)
@@ -319,7 +320,7 @@ func (p *RevocationPlan) Commit() error {
 		return err
 	}
 	defer store.Close()
-	current, err := store.Read(keyFileName)
+	current, err := store.Read(KeyFileName)
 	if err != nil {
 		return fmt.Errorf("load identity key: %w", err)
 	}
@@ -330,7 +331,7 @@ func (p *RevocationPlan) Commit() error {
 	if currentSigner.PublicKey() != p.revocation.PublicKey {
 		return errors.New("identity changed after revocation was prepared")
 	}
-	if err := store.Delete(keyFileName); err != nil {
+	if err := store.Delete(KeyFileName); err != nil {
 		return fmt.Errorf("delete identity key: %w", err)
 	}
 	p.revocation.PublicKey = ""

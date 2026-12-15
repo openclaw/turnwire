@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recover interrupted identity rotations and revocations from the encrypted audit log. Publish the signed certificate after committing the key change and preserve existing outputs on retry.
+
 - Publish complete identity certificates atomically without overwriting an existing output.
 
 - Honor a canceled inbox request before charging its request budget or recording a successful read.
