@@ -147,3 +147,44 @@ func TestLegacyReleaseRecoversDeterministicReviewReason(t *testing.T) {
 		t.Fatalf("legacy reason = %q, want payment_card", result.ReasonCode)
 	}
 }
+
+func TestReturnedMessagesAndReceiptsAreCallerOwned(t *testing.T) {
+	ctx := context.Background()
+	allow := &fakeGuard{verdict: guard.Verdict{Decision: guard.DecisionAllow, ReasonCode: "allowed"}}
+	sender := newEndpoint(t, "sender", nil, allow)
+	receiver := newEndpoint(t, "receiver", map[string]string{"sender": sender.signer.PublicKey()}, allow)
+	sender.service.peers = map[string]string{"receiver": receiver.signer.PublicKey()}
+	input := SendInput{Destination: "receiver", RequestID: "owned", Text: "coordination"}
+	sent, err := sender.service.Send(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := *sent.Envelope
+	delivered, err := receiver.service.Receive(ctx, ReceiveInput{original})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := *delivered.Acknowledgement
+	for i := 0; i < 4; i++ {
+		sent.Envelope.Body = "changed by caller"
+		delivered.Acknowledgement.Signature = "changed by caller"
+		if i == 2 {
+			sender = restartService(t, sender)
+			receiver = restartService(t, receiver)
+		}
+		sent, err = sender.service.Send(ctx, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		delivered, err = receiver.service.Receive(ctx, ReceiveInput{original})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sent.Envelope == nil || *sent.Envelope != original {
+			t.Fatalf("retry %d returned a changed envelope", i)
+		}
+		if delivered.Acknowledgement == nil || *delivered.Acknowledgement != receipt {
+			t.Fatalf("retry %d returned a changed acknowledgement", i)
+		}
+	}
+}

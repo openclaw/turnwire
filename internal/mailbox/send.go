@@ -34,7 +34,7 @@ func (s *Service) Send(ctx context.Context, input SendInput) (SendOutput, error)
 		return SendOutput{}, err
 	}
 	if existing != nil {
-		return *existing, nil
+		return existing.clone(), nil
 	}
 	defer release()
 
@@ -123,5 +123,5 @@ func (s *Service) Send(ctx context.Context, input SendInput) (SendOutput, error)
 	s.sent[messageID] = envelope
 	s.requests[requestKey] = requestRecord{hash: binding, messageID: messageID, createdAt: submitted.Timestamp, bodyHash: base.BodySHA256, output: base, final: true}
 	s.mu.Unlock()
-	return base, nil
+	return base.clone(), nil
 }

@@ -110,6 +110,14 @@ type SendOutput struct {
 	AuditHead     string    `json:"audit_head"`
 }
 
+func (output SendOutput) clone() SendOutput {
+	if output.Envelope != nil {
+		envelope := *output.Envelope
+		output.Envelope = &envelope
+	}
+	return output
+}
+
 type ReceiveInput struct {
 	Envelope Envelope `json:"envelope"`
 }
@@ -167,6 +175,14 @@ type ReceiveOutput struct {
 	Acknowledgement *Acknowledgement `json:"acknowledgement,omitempty"`
 	AuditSequence   uint64           `json:"audit_sequence"`
 	AuditHead       string           `json:"audit_head"`
+}
+
+func (output ReceiveOutput) clone() ReceiveOutput {
+	if output.Acknowledgement != nil {
+		ack := *output.Acknowledgement
+		output.Acknowledgement = &ack
+	}
+	return output
 }
 
 type ConfirmInput struct {

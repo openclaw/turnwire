@@ -42,7 +42,7 @@ func (s *Service) Receive(ctx context.Context, input ReceiveInput) (ReceiveOutpu
 			return ReceiveOutput{}, ErrConflict
 		}
 		if received.output.Acknowledgement != nil {
-			return received.output, nil
+			return received.output.clone(), nil
 		}
 		return s.issueAcknowledgement(envelope, received)
 	}
@@ -149,7 +149,7 @@ func (s *Service) issueAcknowledgement(envelope Envelope, received receivedRecor
 	received.output = output
 	s.received[envelope.MessageID] = received
 	s.mu.Unlock()
-	return output, nil
+	return output.clone(), nil
 }
 
 func (s *Service) validateEnvelope(envelope Envelope) (string, error) {
