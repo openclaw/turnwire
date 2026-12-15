@@ -73,6 +73,7 @@ type Service struct {
 	lifecycleCtx     context.Context
 	lifecycleCancel  context.CancelFunc
 
+	acceptMu     sync.Mutex // serialize acceptance appends with inbox publication
 	mu           sync.Mutex
 	closing      bool
 	active       map[string]string

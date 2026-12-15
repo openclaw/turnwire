@@ -102,8 +102,12 @@ func (s *Service) Receive(ctx context.Context, input ReceiveInput) (ReceiveOutpu
 	details["envelope_sha256"] = envelopeHash
 	details["decision"] = decision
 	details["reason_code"] = reason
+	// Publish acceptances in audit sequence order so a cursor cannot skip
+	// an earlier message that is still between its append and index update.
+	s.acceptMu.Lock()
 	accepted, err := s.appendEvent(envelope.MessageID, envelope.RequestID, envelope.ConversationID, eventInboundAccepted, "accepted", "", envelope.Body, details)
 	if err != nil {
+		s.acceptMu.Unlock()
 		return ReceiveOutput{}, err
 	}
 	base.Status, base.Decision = "accepted", decision
@@ -114,6 +118,7 @@ func (s *Service) Receive(ctx context.Context, input ReceiveInput) (ReceiveOutpu
 	s.received[envelope.MessageID] = received
 	s.inbox = append(s.inbox, message)
 	s.mu.Unlock()
+	s.acceptMu.Unlock()
 	return s.issueAcknowledgement(envelope, received)
 }
 
