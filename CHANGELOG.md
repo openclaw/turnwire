@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report the genesis hash for an empty verified audit log so it agrees with the signed checkpoint.
+
 - Reject ambiguous or malformed JSON in peer rotation certificates before replacing the pinned key.
 
 - Reject peer rotation files larger than 64 KiB, including trailing data past a valid certificate.

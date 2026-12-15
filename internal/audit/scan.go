@@ -144,17 +144,27 @@ func Scan(dir string, visit func(Entry) error) error {
 
 // Verify verifies all entries in an audit directory.
 func Verify(dir string) error {
+	_, _, err := VerifiedHead(dir)
+	return err
+}
+
+// VerifiedHead verifies the complete chain and returns its sequence and digest.
+// An empty log has sequence zero and the same genesis digest as Log.Head.
+func VerifiedHead(dir string) (uint64, string, error) {
 	directory, file, err := openExistingAudit(dir)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	defer closeExistingAudit(directory, file)
 	aead, err := loadAuditCipher(directory, false)
 	if err != nil {
-		return fmt.Errorf("load audit encryption key: %w", err)
+		return 0, "", fmt.Errorf("load audit encryption key: %w", err)
 	}
-	_, err = scanAndVerify(file, aead, nil)
-	return err
+	summary, err := scanAndVerify(file, aead, nil)
+	if err != nil {
+		return 0, "", err
+	}
+	return summary.seq, summary.head, nil
 }
 
 func readAndVerify(file *os.File, aead cipher.AEAD) ([]Entry, error) {

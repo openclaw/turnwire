@@ -365,9 +365,8 @@ func runLogVerify(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var count uint64
-	head := ""
-	if err := audit.Scan(dir, func(entry audit.Entry) error { count = entry.Seq; head = entry.EntryHash; return nil }); err != nil {
+	count, head, err := audit.VerifiedHead(dir)
+	if err != nil {
 		return err
 	}
 	result := map[string]any{"ok": true, "entries": count, "audit_head": head}
