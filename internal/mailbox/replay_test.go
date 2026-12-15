@@ -3,6 +3,7 @@ package mailbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -233,5 +234,57 @@ func TestRestartRejectsTransfersForAnotherEndpointName(t *testing.T) {
 			}
 			restartService(t, endpoint)
 		})
+	}
+}
+
+func TestDeniedReceiveCanBeRetriedAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	allow := guard.Verdict{Decision: guard.DecisionAllow, ReasonCode: "allowed", DataClasses: []string{"coordination"}, Explanation: "Synthetic note."}
+	deny := guard.Verdict{Decision: guard.DecisionDeny, ReasonCode: "denied", DataClasses: []string{"coordination"}, Explanation: "Synthetic note."}
+	sender := newEndpoint(t, "sender", nil, &fakeGuard{verdict: allow})
+	inboundGuard := &fakeGuard{verdict: deny}
+	receiver := newEndpoint(t, "receiver", map[string]string{"sender": sender.signer.PublicKey()}, inboundGuard)
+	sender.service.peers = map[string]string{"receiver": receiver.signer.PublicKey()}
+	sent, err := sender.service.Send(ctx, SendInput{RequestID: "retry", Destination: "receiver", Text: "Meeting at noon."})
+	if err != nil || sent.Envelope == nil {
+		t.Fatalf("send: %v, %v", sent.Status, err)
+	}
+	input := ReceiveInput{Envelope: *sent.Envelope}
+	denied, err := receiver.service.Receive(ctx, input)
+	if err != nil || denied.Status != "denied" || denied.Acknowledgement != nil {
+		t.Fatalf("initial receive: %+v, %v", denied, err)
+	}
+	inbox, err := receiver.service.Inbox(ctx, InboxInput{})
+	if err != nil || len(inbox.Messages) != 0 {
+		t.Fatalf("inbox after denial: %+v, %v", inbox, err)
+	}
+
+	receiver = restartService(t, receiver)
+	inboundGuard.mu.Lock()
+	inboundGuard.verdict = allow
+	inboundGuard.mu.Unlock()
+	changed := input
+	changed.Envelope.RequestID = "alternate"
+	if err := signEnvelope(sender.signer, &changed.Envelope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := receiver.service.Receive(ctx, changed); !errors.Is(err, ErrConflict) {
+		t.Fatalf("changed signed envelope: %v", err)
+	}
+	if calls := inboundGuard.callCount(); calls != 1 {
+		t.Fatalf("guard calls after conflict = %d, want 1", calls)
+	}
+	accepted, err := receiver.service.Receive(ctx, input)
+	if err != nil || accepted.Status != "accepted" || accepted.Acknowledgement == nil {
+		t.Fatalf("retried receive: %+v, %v", accepted, err)
+	}
+	receiver = restartService(t, receiver)
+	cached, err := receiver.service.Receive(ctx, input)
+	if err != nil || !reflect.DeepEqual(cached, accepted) || inboundGuard.callCount() != 2 {
+		t.Fatalf("cached receive: %+v, %v, guard calls %d", cached, err, inboundGuard.callCount())
+	}
+	inbox, err = receiver.service.Inbox(ctx, InboxInput{})
+	if err != nil || len(inbox.Messages) != 1 || inbox.Messages[0].MessageID != sent.MessageID {
+		t.Fatalf("inbox after acceptance: %+v, %v", inbox, err)
 	}
 }

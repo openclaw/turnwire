@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarify how the receiver handles an envelope retried after denial or acceptance.
+
 - Fail closed before opening a path when owner-only no-follow opens are unsupported.
 
 - Explain how to retry an interrupted, approved outbound send and interpret its audit events.

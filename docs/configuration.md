@@ -176,6 +176,15 @@ An admitted retry rechecks policy while the outbound request has neither a
 `outbound_released`, it returns the original signed envelope. Peer confirmation
 is recorded separately as `delivery_confirmed`.
 
+On the receiving endpoint, an inbound `message_blocked` records one denied
+attempt. The inbox stays empty for that message, and the receiver issues no
+acknowledgement. The receiver keeps the signed envelope bound to its message
+ID across restart. An admitted retry of that same, still-valid envelope runs
+the inbound policy checks again. A different, otherwise valid envelope with
+the same ID returns a conflict. Once the receiver has accepted the envelope
+and issued its receipt, an admitted retry of the same valid envelope returns
+that receipt.
+
 A released envelope keeps the timestamp of its original proposal. Time spent
 waiting for local approval counts toward the receiving endpoint's
 `max_message_age`, including on the first delivery attempt.
