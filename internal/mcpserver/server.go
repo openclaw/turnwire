@@ -224,6 +224,7 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 						return
 					case <-ctx.Done():
 					case <-timer.C:
+						stream.recordError(fmt.Errorf("drain MCP output: %w", context.DeadlineExceeded))
 					}
 				}
 			}
