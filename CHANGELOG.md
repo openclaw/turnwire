@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject damaged approval records with invalid directions or endpoint names before displaying the message or granting approval.
+
 - Apply the payment-card checksum and token boundaries to the same number so unrelated digit strings cannot jointly trigger review.
 
 - Reject an empty ID in `log show` so it cannot select audit entries with no message ID.

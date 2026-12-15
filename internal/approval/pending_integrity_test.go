@@ -15,7 +15,7 @@ func TestPendingRejectsMismatchedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	pending := Pending{MessageID: "request", Body: "reviewed body", BodySHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("reviewed body")))}
+	pending := Pending{MessageID: "request", Direction: "outbound", Source: "local", Destination: "peer", Body: "reviewed body", BodySHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("reviewed body")))}
 	for _, field := range []string{"body", "message ID"} {
 		changed := pending
 		if field == "body" {
@@ -42,7 +42,7 @@ func TestSavePendingRejectsMismatchedBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	p := Pending{MessageID: "request", Body: "different", BodySHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("expected")))}
+	p := Pending{MessageID: "request", Direction: "outbound", Source: "local", Destination: "peer", Body: "different", BodySHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("expected")))}
 	if err := store.SavePending(p); err == nil {
 		t.Fatal("stored a body that disagrees with the approval binding")
 	}

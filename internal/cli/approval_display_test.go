@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -62,6 +65,48 @@ func TestClosedPipeAbortsApprovalBeforeGrant(t *testing.T) {
 			ok, err := store.IsApproved(p.Binding())
 			if err != nil || ok || code == 0 {
 				t.Fatalf("grant = %v, error = %v, exit = %d, stderr = %q", ok, err, code, stderr.String())
+			}
+		})
+	}
+}
+
+func TestApproveRejectsInvalidStoredRouteBeforeDisplay(t *testing.T) {
+	root := testutil.PrivateTempDir(t)
+	cfg := config.Default()
+	cfg.AuditDir = filepath.Join(root, "state")
+	path := filepath.Join(root, "config.json")
+	if err := config.Write(path, cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	store, err := approval.Open(cfg.AuditDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for _, tc := range []struct{ name, direction, source, destination string }{
+		{"direction", "unknown", "work", "personal"},
+		{"source", "outbound", "work\nother", "personal"},
+		{"destination", "inbound", "personal", "work\t"},
+		{"same-endpoint", "inbound", "work", "work"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := approval.Pending{MessageID: tc.name, Direction: tc.direction, Source: tc.source, Destination: tc.destination, Body: "review"}
+			p.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(p.Body)))
+			raw, err := json.Marshal(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			base := filepath.Join(cfg.AuditDir, "approvals", p.MessageID)
+			if err := os.WriteFile(base+".pending.json", raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			code := Run(context.Background(), []string{"--config", path, "approve", "--yes", p.MessageID}, bytes.NewReader(nil), &stdout, &stderr)
+			if code == 0 || stdout.Len() > 0 {
+				t.Errorf("damaged route produced exit %d and %d display bytes", code, stdout.Len())
+			}
+			if _, err := os.Stat(base + ".approved.json"); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("grant after damaged route: %v", err)
 			}
 		})
 	}

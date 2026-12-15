@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openclaw/turnwire/internal/identifier"
 	"github.com/openclaw/turnwire/internal/securestore"
 	"github.com/openclaw/turnwire/internal/strictjson"
 )
@@ -46,6 +47,14 @@ type Binding struct {
 	Source      string `json:"source"`
 	Destination string `json:"destination"`
 	BodySHA256  string `json:"body_sha256"`
+}
+
+func (b Binding) validateRoute() error {
+	if !identifier.Valid(b.MessageID) || !identifier.Valid(b.Source) || !identifier.Valid(b.Destination) ||
+		b.Source == b.Destination || (b.Direction != "inbound" && b.Direction != "outbound") {
+		return errors.New("invalid approval route")
+	}
+	return nil
 }
 
 // Binding returns the security-relevant fields from a pending request.
@@ -99,6 +108,9 @@ func (s *Store) AliasesDirectory(candidate *os.File) (bool, error) {
 // secure-store cap once JSON escapes it. That body is spilled raw, beside
 // the pending record, so the review can still be approved.
 func (s *Store) SavePending(pending Pending) error {
+	if err := pending.Binding().validateRoute(); err != nil {
+		return err
+	}
 	if pending.BodyExternal {
 		return errors.New("pending approval body must be inline")
 	}
@@ -210,6 +222,9 @@ func (s *Store) decodePending(messageID string, data []byte) (Pending, error) {
 	if pending.MessageID != messageID {
 		return Pending{}, errors.New("pending approval message ID does not match requested record")
 	}
+	if err := pending.Binding().validateRoute(); err != nil {
+		return Pending{}, err
+	}
 	if pending.BodyExternal {
 		if pending.Body != "" {
 			return Pending{}, errors.New("pending approval body is ambiguous")
@@ -234,6 +249,9 @@ func (s *Store) Pending(messageID string) (Pending, error) {
 
 // Approve writes an immutable approval bound to one direction and peer pair.
 func (s *Store) Approve(binding Binding, now time.Time) error {
+	if err := binding.validateRoute(); err != nil {
+		return err
+	}
 	record := approved{
 		Binding:    binding,
 		ApprovedAt: now.UTC().Format(time.RFC3339Nano),
