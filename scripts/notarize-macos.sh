@@ -14,16 +14,21 @@ binary=${1:?usage: notarize-macos.sh BINARY}
   exit 1
 }
 
+# Capture the search list before changing it. A failed read must stop setup.
+keychains=$(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
 umask 077
 work=$(mktemp -d "${RUNNER_TEMP:?}/turnwire-sign.XXXXXX")
 keychain="$work/signing.keychain-db"
-original_keychains=()
+restore_search=(security list-keychains -d user -s)
+signing_search=("${restore_search[@]}" "$keychain")
 while IFS= read -r existing_keychain; do
-  [[ -z "$existing_keychain" ]] || original_keychains+=("$existing_keychain")
-done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+  [[ -n "$existing_keychain" ]] || continue
+  restore_search+=("$existing_keychain")
+  signing_search+=("$existing_keychain")
+done <<< "$keychains"
 # shellcheck disable=SC2329 # Invoked by the EXIT trap.
 cleanup() {
-  security list-keychains -d user -s "${original_keychains[@]}" >/dev/null 2>&1 || true
+  "${restore_search[@]}" >/dev/null 2>&1 || true
   security delete-keychain "$keychain" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -38,7 +43,7 @@ security unlock-keychain -p "$password" "$keychain"
 security import "$work/certificate.p12" -k "$keychain" -P "$MACOS_SIGNING_P12_PASSWORD" \
   -T /usr/bin/codesign -T /usr/bin/security
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-security list-keychains -d user -s "$keychain" "${original_keychains[@]}"
+"${signing_search[@]}"
 echo 'Validating the imported Developer ID identity.'
 identity=$(security find-identity -v -p codesigning "$keychain" |
   awk '/Developer ID Application: OpenClaw Foundation/ { print $2; exit }')

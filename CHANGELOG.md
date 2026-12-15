@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore empty and populated macOS keychain search lists during packaging, and stop before importing a key if the original list cannot be read.
+
 - Keep a visible budget debit when directory sync fails so the same retry obeys its limit both before and after restart.
 
 - Ignore relative XDG configuration and state directory overrides on Linux so initialization uses the user's normal home directories.
