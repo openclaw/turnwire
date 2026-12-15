@@ -9,7 +9,10 @@ import (
 	"github.com/openclaw/turnwire/internal/identity"
 )
 
-func (s *Service) Inbox(_ context.Context, input InboxInput) (InboxOutput, error) {
+func (s *Service) Inbox(ctx context.Context, input InboxInput) (InboxOutput, error) {
+	if err := ctx.Err(); err != nil {
+		return InboxOutput{}, err
+	}
 	if s.isClosing() {
 		return InboxOutput{}, ErrClosed
 	}

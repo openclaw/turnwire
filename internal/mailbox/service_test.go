@@ -517,3 +517,24 @@ func TestLiveOpenAIEndToEndChannel(t *testing.T) {
 		t.Fatalf("confirmed=%#v", confirmed)
 	}
 }
+
+func TestCanceledInboxDoesNotSpendBudgetOrRecordRead(t *testing.T) {
+	ep := newEndpoint(t, "local", nil, &fakeGuard{})
+	ep.service.requestBudget = testutil.NewWindowBudget(1, time.Minute)
+	before, _, err := ep.log.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ep.service.Inbox(ctx, InboxInput{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled inbox: %v", err)
+	}
+	after, _, err := ep.log.Head()
+	if err != nil || before != after {
+		t.Errorf("canceled read advanced audit from %d to %d, err=%v", before, after, err)
+	}
+	if _, err := ep.service.Inbox(context.Background(), InboxInput{}); err != nil {
+		t.Fatalf("first live read: %v", err)
+	}
+}
