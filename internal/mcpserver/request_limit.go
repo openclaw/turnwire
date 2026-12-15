@@ -192,6 +192,10 @@ func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, []*jsonrpc.Resp
 	if err != nil {
 		return nil, nil, err
 	}
+	frame, err = normalizeMetadataNumbers(frame)
+	if err != nil {
+		return nil, nil, err
+	}
 	message, decoded, err := decodeJSONRPCFrame(frame)
 	if err != nil {
 		return nil, nil, err

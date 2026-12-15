@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Handle long scientific numbers in MCP request metadata consistently across Go versions while preserving tool argument bytes.
+
 - Reject audit directory paths containing a NUL when loading or writing configuration.
 
 - Restore empty and populated macOS keychain search lists during packaging, and stop before importing a key if the original list cannot be read.
