@@ -67,6 +67,16 @@ func (s *Service) evaluate(ctx context.Context, messageID, requestID, conversati
 		return "", "", guard.Evaluation{}, audit.Entry{}, err
 	}
 	decision, reason := effectiveDecision(deterministicDecision, deterministicReason, evaluation.Decision, evaluation.ReasonCode)
+	if decision != guard.DecisionDeny {
+		binding := approval.Binding{MessageID: messageID, Direction: direction, Source: source, Destination: destination, BodySHA256: hashText(text)}
+		pending, err := s.approvals.PendingFor(binding)
+		if err != nil {
+			return "", "", guard.Evaluation{}, audit.Entry{}, fmt.Errorf("check pending local review: %w", err)
+		}
+		if pending != nil {
+			decision, reason = guard.DecisionReview, pending.ReasonCode
+		}
+	}
 	return decision, reason, evaluation, entry, nil
 }
 

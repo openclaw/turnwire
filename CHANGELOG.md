@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep a pending inbound or outbound review binding in force across retries and restarts, including when the provider subsequently allows the message.
+
 - Evaluate both timestamp bounds of a signed message or receipt at the same instant so a wall-clock rollback cannot admit stale input.
 
 - Bind deployment measurements to the running executable so replacing its pathname cannot attest the replacement binary for the old process.

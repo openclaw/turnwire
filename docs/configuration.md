@@ -145,7 +145,7 @@ record, so rolling back to v0.1.6 leaves those pending reviews unreadable
 until the current binary is restored. Approved records stay inline and remain
 readable.
 
-Retrying reruns deterministic and model guards. Approval can override only
+Retrying reruns deterministic and model guards. Once the message requires local review, a later model allow still requires the exact pending approval. Approval can override only
 `review`, never `deny` or a guard failure. Malformed approval records fail closed,
 including extra JSON values, invalid text encoding, unknown fields, and duplicate
 JSON keys (including case aliases and escaped spellings).

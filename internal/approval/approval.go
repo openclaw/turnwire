@@ -179,6 +179,30 @@ func (s *Store) loadPending(messageID string) (Pending, error) {
 	if err != nil {
 		return Pending{}, err
 	}
+	return s.decodePending(messageID, data)
+}
+
+// PendingFor returns a verified pending request for this exact binding, or
+// nil if its record does not exist. A missing spilled body is an error.
+func (s *Store) PendingFor(binding Binding) (*Pending, error) {
+	data, err := s.store.Read(binding.MessageID + ".pending.json")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	pending, err := s.decodePending(binding.MessageID, data)
+	if err != nil {
+		return nil, err
+	}
+	if pending.Binding() != binding {
+		return nil, errors.New("pending approval binding mismatch")
+	}
+	return &pending, nil
+}
+
+func (s *Store) decodePending(messageID string, data []byte) (Pending, error) {
 	var pending Pending
 	if err := decodeRecord(data, &pending); err != nil {
 		return Pending{}, fmt.Errorf("decode pending approval: %w", err)
