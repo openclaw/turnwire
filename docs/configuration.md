@@ -155,6 +155,10 @@ Retrying reruns deterministic and model guards. Once the message requires local 
 including extra JSON values, invalid text encoding, unknown fields, and duplicate
 JSON keys (including case aliases and escaped spellings).
 
+A released envelope keeps the timestamp of its original proposal. Time spent
+waiting for local approval counts toward the receiving endpoint's
+`max_message_age`, including on the first delivery attempt.
+
 ## Limits
 
 - `max_message_bytes`: exact UTF-8 body; maximum 1 MiB.
