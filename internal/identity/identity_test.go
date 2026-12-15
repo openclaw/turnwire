@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/openclaw/turnwire/internal/securestore"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestIdentityPersistsSignsAndCheckpoints(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "identity")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "identity")
 	first, err := LoadOrCreate(dir, "work", true)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestIdentityPersistsSignsAndCheckpoints(t *testing.T) {
 }
 
 func TestRotationProvesContinuityAndRevocationDeletesKey(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "identity")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "identity")
 	original, err := LoadOrCreate(dir, "work", true)
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +113,7 @@ func TestRotationProvesContinuityAndRevocationDeletesKey(t *testing.T) {
 }
 
 func TestRotationRejectsAnotherEncodingOfThePinnedKey(t *testing.T) {
-	signer, err := LoadOrCreate(filepath.Join(t.TempDir(), "identity"), "work", true)
+	signer, err := LoadOrCreate(filepath.Join(testutil.PrivateTempDir(t), "identity"), "work", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestRotationRejectsAnotherEncodingOfThePinnedKey(t *testing.T) {
 }
 
 func TestLoadRejectsInconsistentPrivateKey(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "identity")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "identity")
 	if _, err := LoadOrCreate(dir, "work", true); err != nil {
 		t.Fatal(err)
 	}

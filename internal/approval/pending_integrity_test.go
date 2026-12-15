@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestPendingRejectsMismatchedRecord(t *testing.T) {
-	store, err := Open(t.TempDir(), true)
+	store, err := Open(testutil.PrivateTempDir(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +37,7 @@ func TestPendingRejectsMismatchedRecord(t *testing.T) {
 }
 
 func TestSavePendingRejectsMismatchedBody(t *testing.T) {
-	store, err := Open(t.TempDir(), true)
+	store, err := Open(testutil.PrivateTempDir(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}

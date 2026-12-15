@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestSavePendingSpillsBodyThatExceedsStoreAfterEscaping(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.PrivateTempDir(t)
 	store, err := Open(dir, true)
 	if err != nil {
 		t.Fatal(err)

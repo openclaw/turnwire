@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestDefaultIsPinnedFailClosedOpenAIGuard(t *testing.T) {
@@ -104,7 +106,7 @@ func TestPeerKeysAreNamedUniqueEd25519Keys(t *testing.T) {
 func TestWriteLoadRoundTrip(t *testing.T) {
 	cfg := Default()
 	cfg.Identity.Name = "work"
-	path := filepath.Join(t.TempDir(), "config", "config.json")
+	path := filepath.Join(testutil.PrivateTempDir(t), "config", "config.json")
 	if err := Write(path, cfg, false); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +150,7 @@ func TestWriteLoadPreservesExplicitGuardSettings(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := Default()
 			test.mutate(&cfg.Guard)
-			path := filepath.Join(t.TempDir(), "config.json")
+			path := filepath.Join(testutil.PrivateTempDir(t), "config.json")
 			if err := Write(path, cfg, false); err != nil {
 				t.Fatal(err)
 			}
@@ -169,7 +171,7 @@ func TestLoadRejectsConflictingConfigFields(t *testing.T) {
 		`{"guard":{"allow_remote":false,"ALLOW_REMOTE":true}}`,
 		`{"identity":{"name":"work"},"\u0069dentity":{"name":"personal"}}`,
 	} {
-		path := filepath.Join(t.TempDir(), "config.json")
+		path := filepath.Join(testutil.PrivateTempDir(t), "config.json")
 		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +182,7 @@ func TestLoadRejectsConflictingConfigFields(t *testing.T) {
 }
 
 func TestLoadPreservesExactConfigText(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
+	path := filepath.Join(testutil.PrivateTempDir(t), "config.json")
 	write := func(data string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
@@ -201,7 +203,7 @@ func TestLoadPreservesExactConfigText(t *testing.T) {
 }
 
 func TestLoadRequiresAnObjectForExplicitConfiguration(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
+	path := filepath.Join(testutil.PrivateTempDir(t), "config.json")
 	for _, input := range []string{"null", "true", "[]", "42"} {
 		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
 			t.Fatal(err)

@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestSavePendingLargeEscapedBody(t *testing.T) {
-	store, err := Open(t.TempDir(), true)
+	store, err := Open(testutil.PrivateTempDir(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}

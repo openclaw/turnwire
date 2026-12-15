@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestApprovalBindsExactMessageHash(t *testing.T) {
-	store, err := Open(t.TempDir(), true)
+	store, err := Open(testutil.PrivateTempDir(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}

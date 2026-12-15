@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func spilledPending() Pending {
@@ -19,7 +21,7 @@ func spilledPending() Pending {
 func TestSpilledPendingRejectsDamagedBody(t *testing.T) {
 	for _, damage := range []string{"missing", "empty", "changed", "invalid UTF-8", "oversized", "permissions", "symlink", "ambiguous"} {
 		t.Run(damage, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testutil.PrivateTempDir(t)
 			store, err := Open(dir, true)
 			if err != nil {
 				t.Fatal(err)
@@ -70,7 +72,7 @@ func TestSpilledPendingRejectsDamagedBody(t *testing.T) {
 }
 
 func TestSpilledPendingRecoversBodyOnlyWriteAndReopens(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.PrivateTempDir(t)
 	store, err := Open(dir, true)
 	if err != nil {
 		t.Fatal(err)

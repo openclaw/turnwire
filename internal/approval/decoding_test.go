@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestAllApprovalReadersRejectMalformedRecords(t *testing.T) {
@@ -35,7 +37,7 @@ func TestAllApprovalReadersRejectMalformedRecords(t *testing.T) {
 	for _, operation := range operations {
 		for _, corruption := range corruptions {
 			t.Run(operation.name+"/"+corruption.name, func(t *testing.T) {
-				dir := t.TempDir()
+				dir := testutil.PrivateTempDir(t)
 				store, err := Open(dir, true)
 				if err != nil {
 					t.Fatal(err)

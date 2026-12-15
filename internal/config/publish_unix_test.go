@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestInitialConfigPublicationPreservesCompetingDestination(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
+	path := filepath.Join(testutil.PrivateTempDir(t), "config.json")
 	parent, name, err := openConfigParent(path, true, true)
 	if err != nil {
 		t.Fatal(err)
