@@ -2,7 +2,7 @@ package guard
 
 import (
 	"regexp"
-	"strings"
+	"regexp/syntax"
 )
 
 // Finding is one deterministic high-risk content match.
@@ -23,7 +23,6 @@ var deterministicRules = []struct {
 	{"credential_assignment", DecisionDeny, regexp.MustCompile(`(?i)\b(?:api[_ -]?key|secret|password|passwd|access[_ -]?token|client[_ -]?secret)\s*[:=]\s*[^\s,;]{8,}`)},
 	{"credential_url", DecisionDeny, regexp.MustCompile(`\b[a-z][a-z0-9+.-]*://[^\s/:]+:[^\s/@]+@`)},
 	{"social_security_number", DecisionReview, regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)},
-	{"payment_card", DecisionReview, regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)},
 }
 
 // Scan blocks obvious secrets before any model call. It returns codes only,
@@ -34,22 +33,44 @@ func Scan(text string) []Finding {
 		if !rule.pattern.MatchString(text) {
 			continue
 		}
-		if rule.code == "payment_card" && !containsLuhnCandidate(text) {
-			continue
-		}
 		findings = append(findings, Finding{Code: rule.code, Decision: rule.decision})
+	}
+	if containsLuhnCandidate(text) {
+		findings = append(findings, Finding{Code: "payment_card", Decision: DecisionReview})
 	}
 	return findings
 }
 
 func containsLuhnCandidate(text string) bool {
-	for _, field := range strings.FieldsFunc(text, func(r rune) bool {
-		return (r < '0' || r > '9') && r != ' ' && r != '-'
-	}) {
-		digits := strings.NewReplacer(" ", "", "-", "").Replace(field)
-		if len(digits) >= 13 && len(digits) <= 19 && luhn(digits) {
+	// Spaces and hyphens can group one number. Check word boundaries and
+	// the checksum on the same maximal run, including its first/last digit.
+	var digits [19]byte
+	count, first, end := 0, 0, 0
+	for i := 0; i <= len(text); i++ {
+		if i < len(text) {
+			c := text[i]
+			if c >= '0' && c <= '9' {
+				if count == 0 {
+					first = i
+				}
+				if count < len(digits) {
+					digits[count] = c
+				}
+				count++
+				end = i + 1
+				continue
+			}
+			if c == ' ' || c == '-' {
+				continue
+			}
+		}
+		if count >= 13 && count <= len(digits) &&
+			(first == 0 || !syntax.IsWordChar(rune(text[first-1]))) &&
+			(end == len(text) || !syntax.IsWordChar(rune(text[end]))) &&
+			luhn(string(digits[:count])) {
 			return true
 		}
+		count = 0
 	}
 	return false
 }

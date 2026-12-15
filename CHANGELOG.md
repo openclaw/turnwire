@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply the payment-card checksum and token boundaries to the same number so unrelated digit strings cannot jointly trigger review.
+
 - Reject an empty ID in `log show` so it cannot select audit entries with no message ID.
 
 - Process MCP cancellations while a slow stdout pipe holds busy replies. Disconnect when the bounded reply queue fills.
