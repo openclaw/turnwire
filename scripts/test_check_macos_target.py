@@ -33,6 +33,16 @@ class DeploymentTargetTest(unittest.TestCase):
             ["12.0", "12.0"],
         )
 
+    def test_requires_a_macos_target_in_each_universal_slice(self):
+        arm = "turnwire (architecture arm64):\n" + build_version("12.0")
+        header = "turnwire (architecture x86_64):\n"
+        legacy_ios = "Load command 0\n      cmd LC_VERSION_MIN_IPHONEOS\n  version 12.0\n"
+        self.assertEqual(check_target(arm + header + build_version("11.0")), ["12.0", "11.0"])
+        for commands in (legacy_ios, "Load command 0\n      cmd LC_UUID\n", ""):
+            for binary in (arm + header + commands, header + commands + arm):
+                with self.subTest(binary=binary), self.assertRaises(ValueError):
+                    check_target(binary)
+
     def test_rejects_missing_malformed_or_non_macos_target(self):
         for commands in ("", "not Mach-O", build_version("unknown"),
                          build_version("12.0", platform="2")):

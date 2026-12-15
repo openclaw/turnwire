@@ -8,6 +8,15 @@ MAXIMUM = (12, 0, 0)
 
 
 def check_target(load_commands):
+    # otool labels universal slices and prints a single unlabelled command
+    # list for a thin binary.
+    slices = re.split(r"(?m)^.* \(architecture [^()\r\n]+\):[ \t]*$", load_commands)
+    if len(slices) == 1:
+        return slice_targets(load_commands)
+    return [target for commands in slices[1:] for target in slice_targets(commands)]
+
+
+def slice_targets(load_commands):
     targets = []
     for block in re.split(r"(?m)^Load command \d+\s*$", load_commands)[1:]:
         command = re.search(r"(?m)^\s*cmd (\S+)\s*$", block)
@@ -20,6 +29,8 @@ def check_target(load_commands):
             field = "minos"
         elif command[1] == "LC_VERSION_MIN_MACOSX":
             field = "version"
+        elif command[1].startswith("LC_VERSION_MIN_"):
+            raise ValueError("expected a macOS deployment target")
         else:
             continue
         match = re.search(rf"(?m)^\s*{field} (\d+\.\d+(?:\.\d+)?)\s*$", block)
