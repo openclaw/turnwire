@@ -34,6 +34,7 @@ func TestPeerRotationReadsOneUnambiguousBoundedCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix := append(bytes.Clone(data), bytes.Repeat([]byte(" "), (64<<10)-len(data))...)
+	withMember := func(leading string) []byte { return append([]byte(leading), data[1:]...) }
 	for _, tc := range []struct {
 		name string
 		data []byte
@@ -42,6 +43,11 @@ func TestPeerRotationReadsOneUnambiguousBoundedCertificate(t *testing.T) {
 		{"exact limit", prefix, true},
 		{"value beyond limit", append(bytes.Clone(prefix), []byte("null")...), false},
 		{"whitespace beyond limit", append(bytes.Clone(prefix), ' '), false},
+		{"duplicate identity", withMember(`{"identity":"wrong",`), false},
+		{"aliased duplicate", withMember(`{"Identity":"wrong",`), false},
+		{"malformed overwritten identity", withMember(`{"identity":"\ud800",`), false},
+		{"unknown property", withMember(`{"extra":"hint",`), false},
+		{"single case variant", bytes.Replace(data, []byte(`"identity":`), []byte(`"Identity":`), 1), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject ambiguous or malformed JSON in peer rotation certificates before replacing the pinned key.
+
 - Reject peer rotation files larger than 64 KiB, including trailing data past a valid certificate.
 
 - Publish a redacted audit export only after its signed checkpoint and all entries have been written. Interrupted exports can reuse their intended filename. An occupied destination is rejected before streaming.
