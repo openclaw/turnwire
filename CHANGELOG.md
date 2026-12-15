@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the revocation checkpoint signer to match the key in the prepared revocation certificate.
+
 - Refuse late guard decisions even when the call deadline expires before cancellation is delivered.
 
 - Report an incomplete audit scan if the journal shrinks while entries are being verified.

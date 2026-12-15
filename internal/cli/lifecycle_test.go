@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/securestore"
 	"github.com/openclaw/turnwire/internal/testutil"
 )
 
@@ -213,5 +214,36 @@ func TestRotateRefusesReservedDirectoryBeforeReplacingKey(t *testing.T) {
 		if err != nil || installed.PublicKey() != signer.PublicKey() {
 			t.Fatalf("identity changed: %v", err)
 		}
+	}
+}
+
+func TestRevocationCheckpointSignerMatchesPreparedKey(t *testing.T) {
+	open := func() *securestore.Store {
+		t.Helper()
+		store, err := securestore.Open(testutil.PrivateTempDir(t), false, "fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.Close() })
+		if _, err := identity.LoadState(store, "peer", true); err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	original := open()
+	plan, err := identity.PrepareRevocation(original, "peer", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := plan.Certificate()
+	signer, err := loadRevocationSigner(original, cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signer.PublicKey() != cert.PublicKey {
+		t.Fatal("checkpoint signer differs from prepared key")
+	}
+	if got, err := loadRevocationSigner(open(), cert); got != nil || err == nil || err.Error() != "identity changed before revocation checkpoint" {
+		t.Fatalf("different key for the same identity: returned signer=%t, err=%v", got != nil, err)
 	}
 }

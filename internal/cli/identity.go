@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/securestore"
 )
 
 func runIdentity(args []string, opts options, stdout io.Writer) error {
@@ -188,7 +190,7 @@ func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	signer, err := identity.LoadState(store, cfg.Identity.Name, false)
+	signer, err := loadRevocationSigner(store, revocation)
 	if err != nil {
 		return err
 	}
@@ -215,6 +217,17 @@ func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
 		return err
 	}
 	return reportIdentityChange(stdout, opts, "Revoked", output)
+}
+
+func loadRevocationSigner(store *securestore.Store, cert identity.Revocation) (*identity.Signer, error) {
+	signer, err := identity.LoadState(store, cert.Identity, false)
+	if err != nil {
+		return nil, err
+	}
+	if signer.PublicKey() != cert.PublicKey {
+		return nil, errors.New("identity changed before revocation checkpoint")
+	}
+	return signer, nil
 }
 
 func reportIdentityChange(stdout io.Writer, opts options, verb, path string) error {
