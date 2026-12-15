@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep mailbox request and guard-call budgets with the locked endpoint history if its state pathname moves during startup.
+
 - Require the complete interactive approval answer to fit the prompt limit so an overlong answer cannot be approved from its prefix.
 
 - Sign standalone checkpoints using the identity in the locked audit directory even if another directory replaces its configured pathname.

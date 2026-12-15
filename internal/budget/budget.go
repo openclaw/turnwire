@@ -33,10 +33,21 @@ type Counter struct {
 
 // Open loads a durable counter from an owner-only state directory.
 func Open(dir, name string, limit int, window time.Duration) (*Counter, error) {
+	return OpenFrom(func() (*securestore.Store, error) {
+		return securestore.Open(dir, true, "budget directory")
+	}, name, limit, window)
+}
+
+// OpenFrom opens one owned directory handle for the lifetime of the counter.
+// The endpoint supplies its locked audit directory as the source.
+func OpenFrom(openState func() (*securestore.Store, error), name string, limit int, window time.Duration) (*Counter, error) {
+	if openState == nil {
+		return nil, errors.New("budget directory is required")
+	}
 	if name == "" || limit <= 0 || window <= 0 {
 		return nil, errors.New("budget name, limit, and window are required")
 	}
-	store, err := securestore.Open(dir, true, "budget directory")
+	store, err := openState()
 	if err != nil {
 		return nil, err
 	}

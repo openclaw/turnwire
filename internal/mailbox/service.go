@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -123,13 +122,12 @@ func New(opts Options) (*Service, error) {
 		now = time.Now
 	}
 	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
-	budgetDir := filepath.Dir(opts.Audit.Path())
-	requestBudget, err := budget.Open(budgetDir, "service-requests", opts.MaxRequestsPerMinute, time.Minute)
+	requestBudget, err := budget.OpenFrom(opts.Audit.OpenState, "service-requests", opts.MaxRequestsPerMinute, time.Minute)
 	if err != nil {
 		lifecycleCancel()
 		return nil, fmt.Errorf("open request budget: %w", err)
 	}
-	guardBudget, err := budget.Open(budgetDir, "guard-calls", opts.MaxGuardCallsPerHour, time.Hour)
+	guardBudget, err := budget.OpenFrom(opts.Audit.OpenState, "guard-calls", opts.MaxGuardCallsPerHour, time.Hour)
 	if err != nil {
 		_ = requestBudget.Close()
 		lifecycleCancel()
