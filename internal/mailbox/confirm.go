@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/openclaw/turnwire/internal/identifier"
 )
@@ -24,9 +23,7 @@ func (s *Service) Confirm(ctx context.Context, input ConfirmInput) (ConfirmOutpu
 		!validSHA256(ack.EnvelopeSHA256) || ack.ReceiverAuditSequence == 0 || !validSHA256(ack.ReceiverAuditHead) {
 		return ConfirmOutput{}, ErrUnauthorized
 	}
-	receivedAt, err := time.Parse(time.RFC3339Nano, ack.ReceivedAt)
-	if err != nil || receivedAt.Location() != time.UTC || receivedAt.Format(time.RFC3339Nano) != ack.ReceivedAt ||
-		receivedAt.After(s.now().Add(5*time.Minute)) || s.now().Sub(receivedAt) > s.maxMessageAge {
+	if !s.freshTimestamp(ack.ReceivedAt) {
 		return ConfirmOutput{}, ErrUnauthorized
 	}
 	publicKey, ok := s.peers[ack.Source]

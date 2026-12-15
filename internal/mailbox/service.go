@@ -229,6 +229,16 @@ func (s *Service) beginOperation() (func(), error) {
 	return s.workers.Done, nil
 }
 
+// Check both sides of the admission window against the same clock sample.
+func (s *Service) freshTimestamp(value string) bool {
+	stamp, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil || stamp.Location() != time.UTC || stamp.Format(time.RFC3339Nano) != value {
+		return false
+	}
+	now := s.now()
+	return !stamp.After(now.Add(5*time.Minute)) && now.Sub(stamp) <= s.maxMessageAge
+}
+
 func (s *Service) appendEvent(exchangeID, requestID, conversationID, eventType, status, errorCode, text string, details map[string]string) (audit.Entry, error) {
 	eventID, err := newID()
 	if err != nil {

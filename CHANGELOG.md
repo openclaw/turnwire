@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Evaluate both timestamp bounds of a signed message or receipt at the same instant so a wall-clock rollback cannot admit stale input.
+
 - Bind deployment measurements to the running executable so replacing its pathname cannot attest the replacement binary for the old process.
 
 - Reject an invalid guard destination port during configuration, before a request can consume a guard-call allowance.

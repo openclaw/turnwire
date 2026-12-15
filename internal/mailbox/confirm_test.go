@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/guard"
@@ -76,5 +77,57 @@ func TestConcurrentConfirmReturnsOneAuditReceipt(t *testing.T) {
 	}
 	if entries != 1 {
 		t.Errorf("got %d confirmation records, want 1", entries)
+	}
+}
+
+func TestClockRollbackCannotJoinTwoDisjointFreshnessWindows(t *testing.T) {
+	allow := &fakeGuard{verdict: guard.Verdict{Decision: guard.DecisionAllow, ReasonCode: "allowed"}}
+	sender := newEndpoint(t, "sender", nil, allow)
+	receiver := newEndpoint(t, "receiver", map[string]string{"sender": sender.signer.PublicKey()}, allow)
+	sender.service.peers = map[string]string{"receiver": receiver.signer.PublicKey()}
+	ctx := context.Background()
+	sent, err := sender.service.Send(ctx, SendInput{RequestID: "clock", ConversationID: "thread", Destination: "receiver", Text: "status update"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	received, err := receiver.service.Receive(ctx, ReceiveInput{Envelope: *sent.Envelope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"receive", "confirm"} {
+		t.Run(operation, func(t *testing.T) {
+			service := receiver.service
+			stamp := sent.Envelope.CreatedAt
+			if operation == "confirm" {
+				service = sender.service
+				stamp = received.Acknowledgement.ReceivedAt
+			}
+			at, err := time.Parse(time.RFC3339Nano, stamp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			later := at.Add(service.maxMessageAge + time.Hour)
+			earlier := at.Add(-time.Hour)
+			// The budget and first freshness check see a stale message. After
+			// rollback it is too far in the future. Neither instant admits it.
+			samples := 0
+			clock := service.now
+			defer func() { service.now = clock }()
+			service.now = func() time.Time {
+				samples++
+				if samples <= 2 {
+					return later
+				}
+				return earlier
+			}
+			if operation == "receive" {
+				_, err = service.Receive(ctx, ReceiveInput{Envelope: *sent.Envelope})
+			} else {
+				_, err = service.Confirm(ctx, ConfirmInput{Acknowledgement: *received.Acknowledgement})
+			}
+			if !errors.Is(err, ErrUnauthorized) {
+				t.Fatalf("admitted signed input outside both windows: %v", err)
+			}
+		})
 	}
 }

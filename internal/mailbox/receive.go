@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/openclaw/turnwire/internal/approval"
 	"github.com/openclaw/turnwire/internal/guard"
@@ -163,9 +162,7 @@ func (s *Service) validateEnvelope(envelope Envelope) (string, error) {
 	if !ok || verifyEnvelope(publicKey, envelope) != nil {
 		return "", ErrUnauthorized
 	}
-	createdAt, err := time.Parse(time.RFC3339Nano, envelope.CreatedAt)
-	if err != nil || createdAt.Location() != time.UTC || createdAt.Format(time.RFC3339Nano) != envelope.CreatedAt ||
-		createdAt.After(s.now().Add(5*time.Minute)) || s.now().Sub(createdAt) > s.maxMessageAge {
+	if !s.freshTimestamp(envelope.CreatedAt) {
 		return "", ErrUnauthorized
 	}
 	return hashJSON(envelope), nil
