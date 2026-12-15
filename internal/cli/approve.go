@@ -52,11 +52,14 @@ func runApprove(args []string, opts options, stdin io.Reader, stdout io.Writer) 
 		if err := writeOutput(stdout, []byte("\nApprove this exact message? [y/N] ")); err != nil {
 			return fmt.Errorf("display approval prompt: %w", err)
 		}
-		line, readErr := bufio.NewReader(io.LimitReader(stdin, 16)).ReadString('\n')
+		const maxAnswerBytes = 16
+		line, readErr := bufio.NewReader(io.LimitReader(stdin, maxAnswerBytes+1)).ReadString('\n')
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			return readErr
 		}
-		if strings.TrimSpace(strings.ToLower(line)) != "y" && strings.TrimSpace(strings.ToLower(line)) != "yes" {
+		answer := strings.TrimSuffix(line, "\n")
+		normalized := strings.ToLower(strings.TrimSpace(answer))
+		if len(answer) > maxAnswerBytes || (normalized != "y" && normalized != "yes") {
 			return errors.New("approval canceled")
 		}
 	}

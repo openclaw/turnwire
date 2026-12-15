@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the complete interactive approval answer to fit the prompt limit so an overlong answer cannot be approved from its prefix.
+
 - Sign standalone checkpoints using the identity in the locked audit directory even if another directory replaces its configured pathname.
 
 - Report the genesis hash for an empty verified audit log so it agrees with the signed checkpoint.
