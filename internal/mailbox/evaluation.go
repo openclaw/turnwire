@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/openclaw/turnwire/internal/approval"
 	"github.com/openclaw/turnwire/internal/audit"
@@ -38,7 +39,12 @@ func (s *Service) evaluate(ctx context.Context, messageID, requestID, conversati
 	callCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	stopShutdownCancel := context.AfterFunc(s.lifecycleCtx, cancel)
 	evaluation, evalErr := s.guard.Evaluate(callCtx, guard.Input{Direction: direction, Source: source, Destination: destination, Text: text, Policy: s.policy})
+	finished := time.Now()
 	callErr := callCtx.Err()
+	// A timer may deliver cancellation after the evaluator has returned.
+	if deadline, ok := callCtx.Deadline(); callErr == nil && ok && !finished.Before(deadline) {
+		callErr = context.DeadlineExceeded
+	}
 	stopShutdownCancel()
 	cancel()
 	if callErr != nil {

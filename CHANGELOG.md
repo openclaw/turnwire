@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse late guard decisions even when the call deadline expires before cancellation is delivered.
+
 - Report an incomplete audit scan if the journal shrinks while entries are being verified.
 
 - Enforce the expiry of signed envelopes and receipts even at the largest supported message age.
