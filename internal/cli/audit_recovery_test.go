@@ -1,0 +1,52 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/openclaw/turnwire/internal/audit"
+)
+
+func TestOperationalCommandsPreserveMissingAuditHistory(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "state")
+	flags := []string{"--config", filepath.Join(root, "config", "config.json"), "--data-dir", dir}
+	run := func(args ...string) int {
+		return Run(context.Background(), append(flags, args...), &bytes.Buffer{}, io.Discard, io.Discard)
+	}
+	if code := run("init", "--identity", "work"); code != 0 {
+		t.Fatalf("init exit %d", code)
+	}
+	logPath := filepath.Join(dir, "audit", audit.FileName)
+	prior := logPath + ".saved"
+	if err := os.Rename(logPath, prior); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"doctor"}, {"serve"}, {"checkpoint"}, {"log", "export", "--output", filepath.Join(root, "export")}} {
+		t.Run(args[0], func(t *testing.T) {
+			t.Cleanup(func() {
+				// Restore the missing-file condition if this command regresses.
+				if err := os.Remove(logPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Error(err)
+				}
+			})
+			if code := run(args...); code == 0 {
+				t.Errorf("%s succeeded with missing history", args[0])
+			}
+			if _, err := os.Stat(logPath); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s recreated missing history (stat: %v)", args[0], err)
+			}
+		})
+	}
+	if err := os.Rename(prior, logPath); err != nil {
+		t.Fatal(err)
+	}
+	if code := run("checkpoint"); code != 0 {
+		t.Fatalf("checkpoint after restore exit %d", code)
+	}
+}

@@ -81,14 +81,20 @@ func Open(dir string) (*Log, error) {
 // verified log may be opened above the selected quota for inspection and
 // recovery, but no new entry is admitted until it fits within the quota.
 func OpenWithQuota(dir string, maxBytes int64) (*Log, error) {
-	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO())
+	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), true)
+}
+
+// OpenExistingWithQuota opens a verified writable history. Operational commands
+// must not recreate a missing replay log or key for an established endpoint.
+func OpenExistingWithQuota(dir string, maxBytes int64) (*Log, error) {
+	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), false)
 }
 
 func openWithIO(dir string, ioOps auditIO) (*Log, error) {
-	return openWithQuotaAndIO(dir, DefaultMaxBytes, ioOps)
+	return openWithQuotaAndIO(dir, DefaultMaxBytes, ioOps, true)
 }
 
-func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO) (*Log, error) {
+func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) (*Log, error) {
 	if !secureStorageSupported() {
 		// Fail closed where descriptor-relative, owner-only ACL validation is
 		// unavailable. Windows in particular cannot be secured with os.Chmod.
@@ -100,7 +106,7 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO) (*Log, error)
 	if maxBytes <= 0 {
 		return nil, errors.New("audit log quota must be positive")
 	}
-	directory, _, err := openAuditDirectory(dir, true)
+	directory, _, err := openAuditDirectory(dir, create)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +118,7 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO) (*Log, error)
 	}()
 
 	path := filepath.Join(dir, FileName)
-	file, fileCreated, err := openAuditFile(directory, true, true)
+	file, fileCreated, err := openAuditFile(directory, true, create)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +135,7 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO) (*Log, error)
 	if err != nil {
 		return closeOnError(fmt.Errorf("inspect audit file: %w", err))
 	}
-	aead, err := loadAuditCipher(dir, fileCreated || fileInfo.Size() == 0)
+	aead, err := loadAuditCipher(dir, create && (fileCreated || fileInfo.Size() == 0))
 	if err != nil {
 		return closeOnError(fmt.Errorf("load audit encryption key: %w", err))
 	}

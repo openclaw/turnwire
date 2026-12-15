@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/openclaw/turnwire/internal/approval"
+	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
 )
@@ -58,11 +59,14 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 	if err := cfg.Validate(); err != nil {
 		return usageError("%v", err)
 	}
-	log, err := openWritableAudit(cfg.AuditDir, cfg.Limits.MaxAuditBytes)
+	log, err := audit.OpenWithQuota(cfg.AuditDir, cfg.Limits.MaxAuditBytes)
 	if err != nil {
 		return fmt.Errorf("initialize audit log: %w", err)
 	}
 	defer log.Close()
+	if err := requireAuditCapacity(log); err != nil {
+		return fmt.Errorf("initialize audit log: %w", err)
+	}
 	signer, err := identity.LoadOrCreate(cfg.AuditDir, cfg.Identity.Name, true)
 	if err != nil {
 		return fmt.Errorf("initialize identity: %w", err)

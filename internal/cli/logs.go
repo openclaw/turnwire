@@ -82,7 +82,7 @@ func runLogExport(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	log, err := audit.OpenWithQuota(dir, cfg.Limits.MaxAuditBytes)
+	log, err := audit.OpenExistingWithQuota(dir, cfg.Limits.MaxAuditBytes)
 	if err != nil {
 		return err
 	}

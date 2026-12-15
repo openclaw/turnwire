@@ -283,7 +283,7 @@ func runCheckpoint(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	log, err := audit.OpenWithQuota(auditDir, cfg.Limits.MaxAuditBytes)
+	log, err := audit.OpenExistingWithQuota(auditDir, cfg.Limits.MaxAuditBytes)
 	if err != nil {
 		return err
 	}

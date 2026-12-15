@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require existing audit history and its key when serving, diagnosing, or exporting an initialized endpoint.
+
 - Reject truncated audit keys before opening an AES-256 audit log.
 
 - Reject ambiguous or incomplete usage in stored budget counters on restart.

@@ -24,7 +24,7 @@ func requireAuditCapacity(log *audit.Log) error {
 }
 
 func openWritableAudit(dir string, max int64) (*audit.Log, error) {
-	log, err := audit.OpenWithQuota(dir, max)
+	log, err := audit.OpenExistingWithQuota(dir, max)
 	if err != nil {
 		return nil, err
 	}
