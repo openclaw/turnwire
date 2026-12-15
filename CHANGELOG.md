@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject ambiguous or incomplete usage in stored budget counters on restart.
+
 - Preserve the charged request window if writing the next window fails and the clock rolls back.
 
 - Verify the body hash and requested message ID before displaying a pending approval.

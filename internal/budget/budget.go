@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openclaw/turnwire/internal/securestore"
+	"github.com/openclaw/turnwire/internal/strictjson"
 )
 
 type state struct {
@@ -47,6 +48,17 @@ func Open(dir, name string, limit int, window time.Duration) (*Counter, error) {
 		_ = store.Close()
 		return nil, fmt.Errorf("load %s budget: %w", name, err)
 	}
+	if err := strictjson.ValidateText(encoded); err != nil {
+		_ = store.Close()
+		return nil, fmt.Errorf("decode %s budget: %w", name, err)
+	}
+	if err := strictjson.ValidateUniqueKeys(encoded); err != nil {
+		_ = store.Close()
+		return nil, fmt.Errorf("decode %s budget: %w", name, err)
+	}
+	// Missing and null integers leave the destination unchanged. A stored
+	// record must explicitly account for its usage, including an actual zero.
+	counter.state.Used = -1
 	if err := json.Unmarshal(encoded, &counter.state); err != nil {
 		_ = store.Close()
 		return nil, fmt.Errorf("decode %s budget: %w", name, err)

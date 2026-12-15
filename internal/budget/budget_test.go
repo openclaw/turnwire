@@ -69,3 +69,21 @@ func TestFailedRolloverDoesNotRefundPreviousWindow(t *testing.T) {
 		t.Fatalf("retry rollover: %v, %v", ok, err)
 	}
 }
+
+func TestOpenRejectsAmbiguousOrMissingUsage(t *testing.T) {
+	const prefix = `{"window_started_at":"2025-01-01T00:00:00Z"`
+	for _, fields := range []string{"", `,"used":null`, `,"used":5,"USED":0`, `,"used":5,"\u0075sed":0`} {
+		dir := filepath.Join(t.TempDir(), "state")
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "budget-test.json"), []byte(prefix+fields+"}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Open(dir, "test", 5, time.Hour)
+		if err == nil {
+			c.Close()
+			t.Errorf("loaded ambiguous or incomplete usage %q", fields)
+		}
+	}
+}
