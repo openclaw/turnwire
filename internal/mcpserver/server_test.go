@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/openclaw/turnwire/internal/securestore"
+	"github.com/openclaw/turnwire/internal/testutil"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -183,6 +184,6 @@ func TestPublicToolErrorRedactsRateLimitDetails(t *testing.T) {
 
 func testBudgetState(t *testing.T) func() (*securestore.Store, error) {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "state")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	return func() (*securestore.Store, error) { return securestore.Open(dir, true, "budget directory") }
 }

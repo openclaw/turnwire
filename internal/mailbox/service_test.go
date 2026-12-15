@@ -58,7 +58,7 @@ type endpointFixture struct {
 
 func newEndpoint(t *testing.T, name string, peers map[string]string, evaluator guard.Evaluator) endpointFixture {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := audit.Open(dir)
 	if err != nil {
 		t.Fatal(err)
