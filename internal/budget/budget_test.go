@@ -5,10 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestCounterPersistsAcrossRestartAndClockRollback(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	now := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
 	first, err := Open(dir, "guard", 2, time.Hour)
 	if err != nil {
@@ -41,7 +43,7 @@ func TestCounterPersistsAcrossRestartAndClockRollback(t *testing.T) {
 }
 
 func TestFailedRolloverDoesNotRefundPreviousWindow(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	c, err := Open(dir, "test", 1, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +75,7 @@ func TestFailedRolloverDoesNotRefundPreviousWindow(t *testing.T) {
 func TestOpenRejectsAmbiguousOrMissingUsage(t *testing.T) {
 	const prefix = `{"window_started_at":"2025-01-01T00:00:00Z"`
 	for _, fields := range []string{"", `,"used":null`, `,"used":5,"USED":0`, `,"used":5,"\u0075sed":0`} {
-		dir := filepath.Join(t.TempDir(), "state")
+		dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +91,7 @@ func TestOpenRejectsAmbiguousOrMissingUsage(t *testing.T) {
 }
 
 func TestVisibleRolloverDoesNotFundEarlierWindowAfterRestart(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	c, err := Open(dir, "test", 2, time.Hour)
 	if err != nil {
 		t.Fatal(err)

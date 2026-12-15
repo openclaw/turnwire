@@ -14,10 +14,12 @@ import (
 	"sync"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestAppendReadAllPreservesExactUnicodeAndPermissions(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +95,7 @@ func TestAppendReadAllPreservesExactUnicodeAndPermissions(t *testing.T) {
 }
 
 func TestEntryReferencesSupportVerifiedIndexedReads(t *testing.T) {
-	log, err := Open(filepath.Join(t.TempDir(), "audit"))
+	log, err := Open(filepath.Join(testutil.PrivateTempDir(t), "audit"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +149,7 @@ func TestEntryReferencesSupportVerifiedIndexedReads(t *testing.T) {
 }
 
 func TestScanRejectsCRLFInsteadOfDriftingReferenceOffsets(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +180,7 @@ func TestScanRejectsCRLFInsteadOfDriftingReferenceOffsets(t *testing.T) {
 }
 
 func TestConcurrentAppendProducesSingleValidChain(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +234,7 @@ func TestConcurrentAppendProducesSingleValidChain(t *testing.T) {
 }
 
 func TestTamperingIsDetectedAndOpenRefusesLog(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +284,7 @@ func TestTamperingIsDetectedAndOpenRefusesLog(t *testing.T) {
 }
 
 func TestTruncatedEntryIsDetected(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -308,7 +310,7 @@ func TestTruncatedEntryIsDetected(t *testing.T) {
 }
 
 func TestReopenContinuesVerifiedChain(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	first, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +338,7 @@ func TestReopenContinuesVerifiedChain(t *testing.T) {
 }
 
 func TestMissingEncryptionKeyFailsClosedWithoutReplacement(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -361,7 +363,7 @@ func TestMissingEncryptionKeyFailsClosedWithoutReplacement(t *testing.T) {
 }
 
 func TestOpenRejectsConcurrentWriter(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	first, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -395,7 +397,7 @@ func TestOpenRejectsBroadExistingDirectoryWithoutChangingIt(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission test")
 	}
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +422,7 @@ func TestOpenRejectsUnsafeAuditFileEntries(t *testing.T) {
 		t.Skip("Unix filesystem security test")
 	}
 	t.Run("symbolic link", func(t *testing.T) {
-		root := t.TempDir()
+		root := testutil.PrivateTempDir(t)
 		dir := filepath.Join(root, "audit")
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -439,7 +441,7 @@ func TestOpenRejectsUnsafeAuditFileEntries(t *testing.T) {
 	})
 
 	t.Run("broad permissions", func(t *testing.T) {
-		dir := filepath.Join(t.TempDir(), "audit")
+		dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -461,7 +463,7 @@ func TestAuditFileOpenRemainsAnchoredWhenDirectoryPathChanges(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("descriptor-relative open test")
 	}
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	dir := filepath.Join(root, "audit")
 	log, err := Open(dir)
 	if err != nil {
@@ -513,7 +515,7 @@ func TestOpenRejectsNonStickyWritableAncestorEvenForExistingLog(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("secure ancestor traversal test")
 	}
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	shared := filepath.Join(root, "shared")
 	if err := os.Mkdir(shared, 0o777); err != nil {
 		t.Fatal(err)
@@ -540,7 +542,7 @@ func TestOpenAllowsStickyWritableAncestorAndReopensChain(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("secure ancestor traversal test")
 	}
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	shared := filepath.Join(root, "sticky")
 	if err := os.Mkdir(shared, 0o777); err != nil {
 		t.Fatal(err)
@@ -600,7 +602,7 @@ func TestOpenRejectsFinalAuditDirectorySymlink(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("secure ancestor traversal test")
 	}
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	target := filepath.Join(root, "target")
 	if err := os.Mkdir(target, 0o700); err != nil {
 		t.Fatal(err)
@@ -622,7 +624,7 @@ func TestOpenResolvesProtectedAncestorSymlink(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("secure ancestor traversal test")
 	}
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	realParent := filepath.Join(root, "real-parent")
 	if err := os.Mkdir(realParent, 0o700); err != nil {
 		t.Fatal(err)
@@ -644,7 +646,7 @@ func TestOpenResolvesProtectedAncestorSymlink(t *testing.T) {
 }
 
 func TestAppendRejectsInvalidUTF8WithoutWriting(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -666,7 +668,7 @@ func TestAppendRejectsInvalidUTF8WithoutWriting(t *testing.T) {
 }
 
 func TestQuotaRejectsBeforeWriteWithoutPoisoningHandle(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	ops := defaultAuditIO()
 	writeCalls := 0
 	writeFile := ops.writeFile
@@ -734,7 +736,7 @@ func TestQuotaRejectsBeforeWriteWithoutPoisoningHandle(t *testing.T) {
 }
 
 func TestQuotaAllowsInspectionWhenExistingLogIsAtOrAboveLimit(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	seed, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -788,7 +790,7 @@ func TestQuotaAllowsInspectionWhenExistingLogIsAtOrAboveLimit(t *testing.T) {
 }
 
 func TestOpenWithQuotaRejectsNonPositiveLimitBeforeCreatingStorage(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	for _, limit := range []int64{0, -1} {
 		if log, err := OpenWithQuota(dir, limit); err == nil {
 			_ = log.Close()
@@ -801,7 +803,7 @@ func TestOpenWithQuotaRejectsNonPositiveLimitBeforeCreatingStorage(t *testing.T)
 }
 
 func TestClosedLogRejectsOperations(t *testing.T) {
-	log, err := Open(filepath.Join(t.TempDir(), "audit"))
+	log, err := Open(filepath.Join(testutil.PrivateTempDir(t), "audit"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -842,7 +844,7 @@ func TestReadReferenceRejectsPoisonedHandle(t *testing.T) {
 		}
 		return file.Sync()
 	}
-	log, err := openWithIO(filepath.Join(t.TempDir(), "audit"), ops)
+	log, err := openWithIO(filepath.Join(testutil.PrivateTempDir(t), "audit"), ops)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -894,7 +896,7 @@ func TestWriteOrSyncUncertaintyPoisonsHandleUntilVerifiedReopen(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "audit")
+			dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 			ops := defaultAuditIO()
 			test.mutate(&ops)
 			log, err := openWithIO(dir, ops)
@@ -984,7 +986,7 @@ func TestWriteOrSyncUncertaintyPoisonsHandleUntilVerifiedReopen(t *testing.T) {
 }
 
 func TestOpenAlwaysSyncsExistingDirectoryBeforeServing(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	seed, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1042,7 +1044,7 @@ func testEvent(eventID, text string) Event {
 func TestOpenRequiresAES256AuditKeyEvenForEmptyLog(t *testing.T) {
 	for _, size := range []int{16, 24, 32} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "audit")
+			dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 			if err := os.Mkdir(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -1064,7 +1066,7 @@ func TestOpenRequiresAES256AuditKeyEvenForEmptyLog(t *testing.T) {
 }
 
 func TestOpenStateRemainsBoundToLockedAuditDirectory(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1094,7 +1096,7 @@ func TestOpenStateRemainsBoundToLockedAuditDirectory(t *testing.T) {
 }
 
 func TestReadReferenceAtScannerByteLimit(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1159,7 +1161,7 @@ func TestReadReferenceAtScannerByteLimit(t *testing.T) {
 }
 
 func TestConcurrentInitCannotCreateJournalBeforeDirectoryLock(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	parent, _, err := openAuditDirectory(dir, true)
 	if err != nil {
 		t.Fatal(err)
