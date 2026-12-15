@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow indexed reads of already verified historical audit records whose physical line length exactly equals the scanner limit.
+
 - Require an explicit config document to be a JSON object. An empty object still selects defaults.
 
 - Reject invalid UTF-8 and unpaired surrogate escapes in configuration instead of silently changing policy text.

@@ -66,7 +66,7 @@ func (l *Log) ReadReference(reference EntryReference) (Entry, error) {
 	if err := l.readyLocked(); err != nil {
 		return Entry{}, err
 	}
-	if reference.offset < 0 || reference.length <= 1 || reference.length >= maxLineSize {
+	if reference.offset < 0 || reference.length <= 1 || reference.length > maxLineSize {
 		return Entry{}, errors.New("invalid audit entry reference")
 	}
 	if reference.length > l.size || reference.offset > l.size-reference.length {

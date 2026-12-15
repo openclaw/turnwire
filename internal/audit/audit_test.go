@@ -1092,3 +1092,68 @@ func TestOpenStateRemainsBoundToLockedAuditDirectory(t *testing.T) {
 		t.Fatalf("locked directory value=%q, err=%v", got, err)
 	}
 }
+
+func TestReadReferenceAtScannerByteLimit(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "audit")
+	log, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	entry, err := log.Append(Event{EventID: "e", ExchangeID: "x", RequestID: "r", ConversationID: "c", Type: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both timestamps are canonical. Changing the timestamp length by three
+	// lets us reach the exact cap with two-byte JSON escapes in the base64.
+	var line []byte
+	for _, stamp := range []string{"2026-01-02T03:04:05Z", "2026-01-02T03:04:05.01Z"} {
+		entry.Timestamp = stamp
+		entry.EntryHash, err = calculateEntryHash(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored, err := encryptEntry(log.cipher, entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gap := maxLineSize - len(raw) - 1
+		if gap%2 != 0 {
+			continue
+		}
+		// The storage decoder accepts line breaks in historical base64.
+		stored.PayloadNonce += strings.Repeat("\n", gap/2)
+		raw, err = json.Marshal(stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line = append(raw, '\n')
+		break
+	}
+	if len(line) != maxLineSize {
+		t.Fatalf("fixture is %d bytes", len(line))
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FileName), line, 0600); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenExistingWithQuota(dir, DefaultMaxBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var ref EntryReference
+	if err := reopened.ScanWithReferences(func(_ Entry, r EntryReference) error { ref = r; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := reopened.ReadReference(ref)
+	if err != nil || got.EntryHash != entry.EntryHash {
+		t.Fatalf("could not read verified reference: %v", err)
+	}
+}
