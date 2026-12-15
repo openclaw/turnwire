@@ -162,25 +162,33 @@ func (p lifecycleIntent) committed(store *securestore.Store) (bool, error) {
 	return false, errors.New("pending certificate disagrees with installed identity")
 }
 
-func resumeCertificate(log *audit.Log, store *securestore.Store, name, op string, out *certificateOutput) (bool, error) {
-	inState, err := store.AliasesDirectory(out.parent)
+// External artifacts must not claim a filename reserved for future state.
+func requireExternalOutput(store *securestore.Store, parent *os.File) error {
+	inState, err := store.AliasesDirectory(parent)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if inState {
-		return false, errors.New("certificate output must be outside the state directory")
+		return errors.New("certificate output must be outside the state directory")
 	}
 	approvals, err := approval.OpenState(store)
 	if err == nil {
 		defer approvals.Close()
-		inApprovals, err := approvals.AliasesDirectory(out.parent)
+		inApprovals, err := approvals.AliasesDirectory(parent)
 		if err != nil {
-			return false, err
+			return err
 		}
 		if inApprovals {
-			return false, errors.New("certificate output must be outside the approvals directory")
+			return errors.New("certificate output must be outside the approvals directory")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func resumeCertificate(log *audit.Log, store *securestore.Store, name, op string, out *certificateOutput) (bool, error) {
+	if err := requireExternalOutput(store, out.parent); err != nil {
 		return false, err
 	}
 	p, err := unfinishedCertificate(log)

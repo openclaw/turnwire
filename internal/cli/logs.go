@@ -87,7 +87,12 @@ func runLogExport(args []string, opts options, stdout io.Writer) error {
 		return err
 	}
 	defer log.Close()
-	signer, err := identity.LoadOrCreate(dir, cfg.Identity.Name, false)
+	store, err := log.OpenState()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	signer, err := identity.LoadState(store, cfg.Identity.Name, false)
 	if err != nil {
 		return err
 	}
@@ -104,6 +109,9 @@ func runLogExport(args []string, opts options, stdout io.Writer) error {
 		return err
 	}
 	defer parent.Close()
+	if err := requireExternalOutput(store, parent); err != nil {
+		return err
+	}
 	name := filepath.Base(absolute)
 	aliases, err := log.AliasesEntry(parent, name)
 	if err != nil {

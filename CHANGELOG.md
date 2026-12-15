@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep redacted audit exports out of managed state directories and sign them with the identity bound to the opened log.
+
 - Report guard HTTP failures as soon as their status arrives, even when the error response body stalls.
 
 - Require the exact case-sensitive property names from the guard verdict schema.

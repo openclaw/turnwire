@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"errors"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,5 +66,22 @@ func TestScanLogMatchesBudgetsDetailsAndFiltersBeforeAccounting(t *testing.T) {
 	}
 	if _, err := scanLogMatches(dir, "group", 40); err == nil {
 		t.Fatal("metadata-only matches bypassed the display budget")
+	}
+}
+
+func TestAuditExportCannotOccupyManagedState(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
+	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"budget-mcp-frames.json", filepath.Join("approvals", "future.body")} {
+		path := filepath.Join(opts.dataDir, "audit", name)
+		if err := runLogExport([]string{"--output", path}, opts, io.Discard); err == nil {
+			t.Fatalf("export occupied managed entry %s", name)
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("reserved entry: %v", err)
+		}
 	}
 }
