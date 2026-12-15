@@ -59,7 +59,7 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 	if err := cfg.Validate(); err != nil {
 		return usageError("%v", err)
 	}
-	log, err := audit.OpenWithQuota(cfg.AuditDir, cfg.Limits.MaxAuditBytes)
+	log, err := openInitAudit(cfg.AuditDir, cfg.Identity.Name, cfg.Limits.MaxAuditBytes)
 	if err != nil {
 		return fmt.Errorf("initialize audit log: %w", err)
 	}
@@ -123,4 +123,19 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// Only bootstrap a missing history for a directory without an established
+// identity. --force replaces the configuration, never the replay history.
+func openInitAudit(dir, name string, limit int64) (*audit.Log, error) {
+	log, err := audit.OpenExistingWithQuota(dir, limit)
+	if !errors.Is(err, os.ErrNotExist) {
+		return log, err
+	}
+	if _, keyErr := identity.LoadOrCreate(dir, name, false); keyErr == nil {
+		return nil, fmt.Errorf("existing identity is missing its audit history: %w", err)
+	} else if !errors.Is(keyErr, os.ErrNotExist) {
+		return nil, keyErr
+	}
+	return audit.OpenWithQuota(dir, limit)
 }

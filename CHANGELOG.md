@@ -4,7 +4,7 @@
 
 - Publish new immutable keys and approval records atomically so interrupted writes cannot leave partial values at their final names.
 
-- Require existing audit history and its key when serving, diagnosing, or exporting an initialized endpoint.
+- Require existing audit history and its key when serving, diagnosing, or exporting an initialized endpoint. Reinitializing configuration also preserves the history bound to an existing identity or audit key.
 
 - Reject truncated audit keys before opening an AES-256 audit log.
 

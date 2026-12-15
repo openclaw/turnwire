@@ -1046,6 +1046,9 @@ func TestOpenRequiresAES256AuditKeyEvenForEmptyLog(t *testing.T) {
 			if err := os.Mkdir(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.WriteFile(filepath.Join(dir, FileName), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(filepath.Join(dir, keyFileName), make([]byte, size), 0600); err != nil {
 				t.Fatal(err)
 			}

@@ -27,7 +27,7 @@ func TestOperationalCommandsPreserveMissingAuditHistory(t *testing.T) {
 	if err := os.Rename(logPath, prior); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"doctor"}, {"serve"}, {"checkpoint"}, {"log", "export", "--output", filepath.Join(root, "export")}} {
+	for _, args := range [][]string{{"init"}, {"init", "--force"}, {"doctor"}, {"serve"}, {"checkpoint"}, {"log", "export", "--output", filepath.Join(root, "export")}} {
 		t.Run(args[0], func(t *testing.T) {
 			t.Cleanup(func() {
 				// Restore the missing-file condition if this command regresses.

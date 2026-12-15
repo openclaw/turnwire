@@ -26,6 +26,16 @@ func openAuditFile(directory *os.File, writable, create bool) (*os.File, bool, e
 	file, err := owneronly.OpenAtNoFollow(directory, FileName, flags, 0)
 	created := false
 	if errors.Is(err, os.ErrNotExist) && create {
+		// The log is created before its key. A surviving key identifies
+		// missing history, including an endpoint whose identity was revoked.
+		key, keyErr := owneronly.OpenAtNoFollow(directory, keyFileName, os.O_RDONLY, 0)
+		if keyErr == nil {
+			_ = key.Close()
+			return nil, false, errors.New("existing audit key is missing its log")
+		}
+		if !errors.Is(keyErr, os.ErrNotExist) {
+			return nil, false, fmt.Errorf("inspect existing audit key: %w", keyErr)
+		}
 		file, err = owneronly.OpenAtNoFollow(
 			directory,
 			FileName,
