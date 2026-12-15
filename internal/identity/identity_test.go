@@ -98,6 +98,20 @@ func TestRotationProvesContinuityAndRevocationDeletesKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	revocation := revocationPlan.Certificate()
+	if err := VerifyRevocation(revocation, "work", rotated.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyRevocation(revocation, "work", original.PublicKey()); err == nil {
+		t.Fatal("revocation accepted the previous key")
+	}
+	if err := VerifyRevocation(revocation, "other", rotated.PublicKey()); err == nil {
+		t.Fatal("revocation accepted a different identity")
+	}
+	changed := revocation
+	changed.CreatedAt = time.Unix(4, 0).UTC().Format(time.RFC3339Nano)
+	if err := VerifyRevocation(changed, "work", rotated.PublicKey()); err == nil {
+		t.Fatal("revocation accepted a changed timestamp")
+	}
 	if stillPresent, err := LoadOrCreate(dir, "work", false); err != nil || stillPresent.PublicKey() != rotated.PublicKey() {
 		t.Fatal("preparing revocation deleted the identity")
 	}

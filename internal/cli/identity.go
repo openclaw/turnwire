@@ -202,10 +202,7 @@ func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	bundle := struct {
-		Revocation identity.Revocation `json:"revocation"`
-		Checkpoint identity.Checkpoint `json:"checkpoint"`
-	}{Revocation: revocation, Checkpoint: checkpoint}
+	bundle := revocationBundle{Revocation: revocation, Checkpoint: checkpoint}
 	intent, err := saveLifecycleIntent(log, cfg, "revoke", revocation.PublicKey, "", bundle)
 	if err != nil {
 		return err

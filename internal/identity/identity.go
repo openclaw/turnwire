@@ -184,6 +184,14 @@ type unsignedRevocation struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// VerifyRevocation checks that the named, pinned identity signed this revocation.
+func VerifyRevocation(r Revocation, name, publicKey string) error {
+	if r.Identity != name || r.PublicKey != publicKey {
+		return errors.New("revocation does not match the pinned identity")
+	}
+	return Verify(publicKey, unsignedRevocation{Identity: r.Identity, PublicKey: r.PublicKey, CreatedAt: r.CreatedAt}, r.Signature)
+}
+
 // RotationPlan holds a signed transition until its caller has durably recorded
 // the certificate. Commit then atomically replaces the old private key.
 type RotationPlan struct {

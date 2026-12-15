@@ -149,7 +149,11 @@ func TestPendingRevocationSurvivesStateDirectoryMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := plan.Certificate()
-	if _, err := saveLifecycleIntent(log, cfg, "revoke", r.PublicKey, "", r); err != nil {
+	checkpoint, err := signAuditHead(log, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveLifecycleIntent(log, cfg, "revoke", r.PublicKey, "", map[string]any{"revocation": r, "checkpoint": checkpoint}); err != nil {
 		t.Fatal(err)
 	}
 	moved := filepath.Join(root, "moved")
@@ -245,5 +249,69 @@ func TestRevocationCheckpointSignerMatchesPreparedKey(t *testing.T) {
 	}
 	if got, err := loadRevocationSigner(open(), cert); got != nil || err == nil || err.Error() != "identity changed before revocation checkpoint" {
 		t.Fatalf("different key for the same identity: returned signer=%t, err=%v", got != nil, err)
+	}
+}
+
+func TestRecoveryRejectsRevocationCheckpointFromDifferentSigner(t *testing.T) {
+	root := testutil.PrivateTempDir(t)
+	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
+	if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, log, err := openIdentityOperation(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	store, err := log.OpenState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	plan, err := identity.PrepareRevocation(store, "peer", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := plan.Certificate()
+	other, err := identity.LoadOrCreate(testutil.PrivateTempDir(t), "peer", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, head, err := log.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, err := other.Checkpoint(seq, head, strings.Repeat("a", 64), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveLifecycleIntent(log, cfg, "revoke", cert.PublicKey, "", map[string]any{"revocation": cert, "checkpoint": checkpoint}); err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	seq, head, err = log.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "revocation.json")
+	if err := runIdentityRevoke([]string{"--force", "--output", path}, opts, io.Discard); err == nil {
+		t.Fatal("published a checkpoint signed by another key")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("certificate output: %v", err)
+	}
+	_, _, reopened, err := openIdentityOperation(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	gotSeq, gotHead, err := reopened.Head()
+	if err != nil || gotSeq != seq || gotHead != head {
+		t.Fatalf("recovery changed the journal: %d %q %v", gotSeq, gotHead, err)
 	}
 }

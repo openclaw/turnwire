@@ -15,6 +15,7 @@ import (
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/owneronly"
 	"github.com/openclaw/turnwire/internal/securestore"
+	"github.com/openclaw/turnwire/internal/strictjson"
 )
 
 type certificateOutput struct {
@@ -187,6 +188,29 @@ func requireExternalOutput(store *securestore.Store, parent *os.File) error {
 	return nil
 }
 
+type revocationBundle struct {
+	Revocation identity.Revocation `json:"revocation"`
+	Checkpoint identity.Checkpoint `json:"checkpoint"`
+}
+
+func (p lifecycleIntent) verifyRevocation() error {
+	data := []byte(p.certificate)
+	if err := strictjson.ValidateUniqueKeys(data); err != nil {
+		return err
+	}
+	var bundle revocationBundle
+	if err := json.Unmarshal(data, &bundle); err != nil {
+		return err
+	}
+	if err := identity.VerifyRevocation(bundle.Revocation, p.identity, p.oldKey); err != nil {
+		return err
+	}
+	if bundle.Checkpoint.Identity != p.identity || bundle.Checkpoint.PublicKey != p.oldKey {
+		return errors.New("checkpoint does not match the revoked identity")
+	}
+	return identity.VerifyCheckpoint(bundle.Checkpoint)
+}
+
 func resumeCertificate(log *audit.Log, store *securestore.Store, name, op string, out *certificateOutput) (bool, error) {
 	if err := requireExternalOutput(store, out.parent); err != nil {
 		return false, err
@@ -203,6 +227,11 @@ func resumeCertificate(log *audit.Log, store *securestore.Store, name, op string
 		if committed {
 			if op != p.operation || name != p.identity {
 				return false, fmt.Errorf("finish identity %s for %q before changing the key again", p.operation, p.identity)
+			}
+			if op == "revoke" {
+				if err := p.verifyRevocation(); err != nil {
+					return false, fmt.Errorf("verify pending revocation: %w", err)
+				}
 			}
 			return true, p.publish(log, out, true)
 		}
