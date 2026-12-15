@@ -88,7 +88,7 @@ func TestBusyQueueBoundsBlockedResponses(t *testing.T) {
 
 type shortBusyOutput struct{ lockedWriteCloser }
 
-func (*shortBusyOutput) Write(p []byte) (int, error) { return len(p) - 1, nil }
+func (*shortBusyOutput) Write(p []byte) (int, error) { return max(0, len(p)-1), nil }
 
 func TestBusyQueuePropagatesShortWrite(t *testing.T) {
 	input := callFrame(t, 0, "active") + callFrame(t, 1, "ping")
@@ -106,7 +106,21 @@ func TestBusyQueuePropagatesShortWrite(t *testing.T) {
 type interruptibleShortWriter struct{}
 
 func (interruptibleShortWriter) InterruptWrite() error       { return nil }
-func (interruptibleShortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+func (interruptibleShortWriter) Write(p []byte) (int, error) { return max(0, len(p)-1), nil }
+
+func TestShortWriterCounts(t *testing.T) {
+	for _, writer := range []io.Writer{&shortBusyOutput{}, interruptibleShortWriter{}} {
+		for _, tc := range []struct {
+			input []byte
+			want  int
+		}{{nil, 0}, {[]byte{}, 0}, {[]byte("a"), 0}, {[]byte("abc"), 2}} {
+			n, err := writer.Write(tc.input)
+			if n != tc.want || err != nil {
+				t.Errorf("%T.Write(%q) = (%d, %v), want (%d, nil)", writer, tc.input, n, err, tc.want)
+			}
+		}
+	}
+}
 
 func TestFailedBusyReplyCancelsSessionWithOpenInput(t *testing.T) {
 	channel := &cancellationChannel{started: make(chan struct{}, 6), finished: make(chan struct{}, 6)}
