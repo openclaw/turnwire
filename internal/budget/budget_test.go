@@ -1,11 +1,13 @@
 package budget
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/openclaw/turnwire/internal/securestore"
 	"github.com/openclaw/turnwire/internal/testutil"
 )
 
@@ -117,5 +119,53 @@ func TestVisibleRolloverDoesNotFundEarlierWindowAfterRestart(t *testing.T) {
 	}
 	if ok, err := c.Take(start.Add(time.Hour)); !ok || err != nil {
 		t.Fatalf("clock caught up: %v, %v", ok, err)
+	}
+}
+
+type unconfirmedWrite struct{ counterStore }
+
+func (s unconfirmedWrite) Replace(name string, data []byte) error {
+	if err := s.counterStore.Replace(name, data); err != nil {
+		return err
+	}
+	return securestore.ErrPublishedNotSynced
+}
+
+func TestVisibleDebitRefusesLiveAndReopenedRetries(t *testing.T) {
+	for _, reopen := range []bool{false, true} {
+		dir := filepath.Join(testutil.PrivateTempDir(t), "state")
+		open := func() *Counter {
+			c, err := Open(dir, "test", 1, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { c.Close() })
+			return c
+		}
+		c := open()
+		start := time.Unix(0, 0)
+		if ok, err := c.Take(start); !ok || err != nil {
+			t.Fatalf("first take: %v, %v", ok, err)
+		}
+		store := c.store
+		c.store = unconfirmedWrite{store}
+		if ok, err := c.Take(start.Add(time.Hour)); ok || !errors.Is(err, securestore.ErrPublishedNotSynced) {
+			t.Fatalf("unconfirmed rollover: %v, %v", ok, err)
+		}
+		c.store = store
+		if reopen {
+			if err := c.Close(); err != nil {
+				t.Fatal(err)
+			}
+			c = open()
+		}
+		for _, now := range []time.Time{start, start.Add(time.Hour)} {
+			if ok, err := c.Take(now); ok || err != nil {
+				t.Fatalf("reopen=%t retry at %v: %v, %v", reopen, now, ok, err)
+			}
+		}
+		if ok, err := c.Take(start.Add(2 * time.Hour)); !ok || err != nil {
+			t.Fatalf("next window: %v, %v", ok, err)
+		}
 	}
 }

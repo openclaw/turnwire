@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep a visible budget debit when directory sync fails so the same retry obeys its limit both before and after restart.
+
 - Ignore relative XDG configuration and state directory overrides on Linux so initialization uses the user's normal home directories.
 
 - Preserve the existing audit history when a mailbox fails to reopen. The startup attestation is recorded after mailbox recovery succeeds.

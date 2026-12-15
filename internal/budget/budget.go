@@ -19,12 +19,17 @@ type state struct {
 	RolledOver      bool   `json:"rolled_over,omitempty"`
 }
 
+type counterStore interface {
+	Replace(string, []byte) error
+	Close() error
+}
+
 // Counter persists every admitted operation before returning success. A
 // corrupt or unwritable counter fails closed instead of granting a fresh
 // process-local allowance.
 type Counter struct {
 	mu     sync.Mutex
-	store  *securestore.Store
+	store  counterStore
 	name   string
 	limit  int
 	window time.Duration
@@ -122,6 +127,11 @@ func (c *Counter) Take(now time.Time) (bool, error) {
 		return false, err
 	}
 	if err := c.store.Replace(c.name, encoded); err != nil {
+		// A reopened counter will observe a successful rename even when
+		// directory sync fails. Use that same debit for live retries.
+		if errors.Is(err, securestore.ErrPublishedNotSynced) {
+			c.state = next
+		}
 		return false, fmt.Errorf("persist budget: %w", err)
 	}
 	c.state = next
