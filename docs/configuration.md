@@ -165,7 +165,8 @@ JSON keys (including case aliases and escaped spellings).
   default 120, maximum 1000.
 
 Budgets are fixed-window counters persisted and fsynced before admission. They
-survive restart; clock rollback does not replenish them. Corrupt or unwritable
+survive restart. Once a counter rolls over, calls timestamped before the new
+window starts are denied until the clock catches up. Corrupt or unwritable
 accounting fails closed. MCP additionally rejects JSON-RPC batches, emits only
 structured tool results, caps each output frame, and stops `list_messages`
 before its encoded result exceeds the fixed protocol ceiling.

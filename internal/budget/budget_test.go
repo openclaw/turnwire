@@ -87,3 +87,33 @@ func TestOpenRejectsAmbiguousOrMissingUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestVisibleRolloverDoesNotFundEarlierWindowAfterRestart(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	c, err := Open(dir, "test", 2, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Unix(3600, 0)
+	for _, now := range []time.Time{start, start, start.Add(time.Hour)} {
+		if ok, err := c.Take(now); !ok || err != nil {
+			t.Fatalf("take: %v, %v", ok, err)
+		}
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// This disk image is also possible when rename succeeds and the final
+	// directory sync fails before the rollover call acknowledges its charge.
+	c, err = Open(dir, "test", 2, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if ok, err := c.Take(start); ok || err != nil {
+		t.Fatalf("rollback: %v, %v", ok, err)
+	}
+	if ok, err := c.Take(start.Add(time.Hour)); !ok || err != nil {
+		t.Fatalf("clock caught up: %v, %v", ok, err)
+	}
+}

@@ -16,6 +16,7 @@ import (
 type state struct {
 	WindowStartedAt string `json:"window_started_at"`
 	Used            int    `json:"used"`
+	RolledOver      bool   `json:"rolled_over,omitempty"`
 }
 
 // Counter persists every admitted operation before returning success. A
@@ -92,8 +93,14 @@ func (c *Counter) Take(now time.Time) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if !now.Before(started) && now.Sub(started) >= c.window {
-		next = state{WindowStartedAt: now.Format(time.RFC3339Nano)}
+	// A visible rename may survive an unsuccessful directory sync. After
+	// reopening such a rollover, its new allowance must never fund a call
+	// timestamped in the previous (possibly exhausted) window.
+	if next.RolledOver && now.Before(started) {
+		return false, nil
+	}
+	if now.Sub(started) >= c.window {
+		next = state{WindowStartedAt: now.Format(time.RFC3339Nano), RolledOver: true}
 	}
 	if next.Used >= c.limit {
 		return false, nil
