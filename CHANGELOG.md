@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Abort local approval if the review display or confirmation prompt cannot be written, including when the output pipe closes.
+
 - Preserve all 64 bits of signed audit sequences and inbox cursors in MCP tool arguments and structured results, including values above 2^53.
 
 - Record a failed guard call when a provider returns identifiers that cannot be saved as audit evidence.

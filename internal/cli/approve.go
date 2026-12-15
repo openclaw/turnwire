@@ -45,12 +45,12 @@ func runApprove(args []string, opts options, stdin io.Reader, stdout io.Writer) 
 		return err
 	}
 	display := fmt.Sprintf("Message: %s\nDirection: %s (%s -> %s)\nSHA-256: %s\nBody: %s\n", pending.MessageID, pending.Direction, pending.Source, pending.Destination, pending.BodySHA256, strconv.QuoteToASCII(pending.Body))
-	if err := writeOutput(stdout, []byte(display)); err != nil {
-		return fmt.Errorf("display pending approval: %w", err)
+	if err := writeFull(stdout, []byte(display)); err != nil {
+		return &commandError{code: 1, err: fmt.Errorf("display pending approval: %w", err)}
 	}
 	if !yes {
-		if err := writeOutput(stdout, []byte("\nApprove this exact message? [y/N] ")); err != nil {
-			return fmt.Errorf("display approval prompt: %w", err)
+		if err := writeFull(stdout, []byte("\nApprove this exact message? [y/N] ")); err != nil {
+			return &commandError{code: 1, err: fmt.Errorf("display approval prompt: %w", err)}
 		}
 		const maxAnswerBytes = 16
 		line, readErr := bufio.NewReader(io.LimitReader(stdin, maxAnswerBytes+1)).ReadString('\n')

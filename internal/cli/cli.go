@@ -93,9 +93,6 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	default:
 		err = usageError("unknown command %q", command)
 	}
-	if isBrokenPipe(err) {
-		return 0
-	}
 	if err == nil {
 		return 0
 	}
@@ -106,6 +103,9 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			writeError(stderr, commandErr.err)
 		}
 		return commandErr.code
+	}
+	if isBrokenPipe(err) {
+		return 0
 	}
 	writeError(stderr, err)
 	return 1
@@ -183,11 +183,16 @@ func isBrokenPipe(err error) bool {
 }
 
 func writeOutput(w io.Writer, data []byte) error {
+	err := writeFull(w, data)
+	if isBrokenPipe(err) {
+		return nil
+	}
+	return err
+}
+
+func writeFull(w io.Writer, data []byte) error {
 	written, err := w.Write(data)
 	if err != nil {
-		if isBrokenPipe(err) {
-			return nil
-		}
 		return err
 	}
 	if written != len(data) {
