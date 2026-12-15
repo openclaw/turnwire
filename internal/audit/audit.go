@@ -22,8 +22,9 @@ import (
 
 const (
 	// FileName is the fixed file name used inside an audit directory.
-	FileName    = "audit.jsonl"
-	keyFileName = "audit.key"
+	FileName      = "audit.jsonl"
+	keyFileName   = "audit.key"
+	auditKeyBytes = 32
 	// DefaultMaxBytes bounds the audit log when callers do not select a
 	// deployment-specific quota.
 	DefaultMaxBytes int64 = 256 << 20
@@ -179,7 +180,7 @@ func loadAuditCipher(dir string, create bool) (cipher.AEAD, error) {
 	defer store.Close()
 	key, err := store.Read(keyFileName)
 	if errors.Is(err, os.ErrNotExist) && create {
-		key = make([]byte, 32)
+		key = make([]byte, auditKeyBytes)
 		if _, err := rand.Read(key); err != nil {
 			return nil, fmt.Errorf("generate audit key: %w", err)
 		}
@@ -188,6 +189,9 @@ func loadAuditCipher(dir string, create bool) (cipher.AEAD, error) {
 		}
 	} else if err != nil {
 		return nil, err
+	}
+	if len(key) != auditKeyBytes {
+		return nil, errors.New("audit encryption key must contain 32 bytes")
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {

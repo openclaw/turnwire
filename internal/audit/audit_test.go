@@ -1038,3 +1038,24 @@ func testEvent(eventID, text string) Event {
 		Text:           text,
 	}
 }
+
+func TestOpenRequiresAES256AuditKeyEvenForEmptyLog(t *testing.T) {
+	for _, size := range []int{16, 24, 32} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "audit")
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, keyFileName), make([]byte, size), 0600); err != nil {
+				t.Fatal(err)
+			}
+			log, err := Open(dir)
+			if log != nil {
+				defer log.Close()
+			}
+			if (err == nil) != (size == 32) {
+				t.Fatalf("open with %d-byte key returned %v", size, err)
+			}
+		})
+	}
+}

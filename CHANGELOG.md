@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject truncated audit keys before opening an AES-256 audit log.
+
 - Reject ambiguous or incomplete usage in stored budget counters on restart.
 
 - Prevent clock rollback from spending the next window’s allowance after a failed or interrupted counter write.
