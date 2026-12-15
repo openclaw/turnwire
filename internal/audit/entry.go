@@ -125,12 +125,15 @@ func validateEvent(event Event) error {
 		if key == "" || len(key) > 64 || !utf8.ValidString(key) {
 			return errors.New("audit detail key is invalid")
 		}
-		if len(value) > 4096 || !utf8.ValidString(value) {
+		if !ValidDetailValue(value) {
 			return fmt.Errorf("audit detail %q is invalid", key)
 		}
 	}
 	return nil
 }
+
+// ValidDetailValue reports whether an event can retain the exact metadata value.
+func ValidDetailValue(value string) bool { return len(value) <= 4096 && utf8.ValidString(value) }
 
 func cloneDetails(details map[string]string) map[string]string {
 	if len(details) == 0 {

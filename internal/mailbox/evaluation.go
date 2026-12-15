@@ -43,6 +43,8 @@ func (s *Service) evaluate(ctx context.Context, messageID, requestID, conversati
 	cancel()
 	if callErr != nil {
 		evalErr = callErr
+	} else if evalErr == nil && (!audit.ValidDetailValue(evaluation.ProviderRequestID) || !audit.ValidDetailValue(evaluation.ResponseID)) {
+		evalErr = errors.New("guard returned an invalid provider audit identifier")
 	}
 	if evalErr != nil {
 		failed, appendErr := s.appendEvent(messageID, requestID, conversationID, eventGuardFailed, "failed", guardErrorCode(evalErr), "", messageDetails(direction, source, destination, messageID))
