@@ -30,6 +30,10 @@ func prepareServeOutput(ctx context.Context, writer io.Writer) (io.Writer, func(
 	return interruptiblePipeOutput(ctx, os.Stdout)
 }
 
+type servePipe struct{ *os.File }
+
+func (p servePipe) InterruptWrite() error { return p.SetWriteDeadline(time.Now()) }
+
 func interruptiblePipeOutput(ctx context.Context, pipe *os.File) (io.Writer, func() error, error) {
 	raw, err := pipe.SyscallConn()
 	if err != nil {
@@ -80,7 +84,7 @@ func interruptiblePipeOutput(ctx context.Context, pipe *os.File) (io.Writer, fun
 		_ = file.SetWriteDeadline(time.Now())
 		close(done)
 	})
-	return file, func() error {
+	return servePipe{file}, func() error {
 		if !stop() {
 			<-done
 		}

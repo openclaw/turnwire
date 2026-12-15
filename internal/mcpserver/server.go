@@ -192,6 +192,33 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 	stream.reportError = transportErrors.Record
 	reader := newTeardownReadCloser(stream)
 	runDone := make(chan struct{})
+	if pipe, ok := stdout.(interface{ InterruptWrite() error }); ok {
+		stream.startBusyWriter(pipe.InterruptWrite, func() { reader.signal(io.EOF) })
+		// A half-closed peer may still read replies, but cannot retain a
+		// blocked write indefinitely after terminating its input.
+		watcherDone := make(chan struct{})
+		go func() {
+			defer close(watcherDone)
+			select {
+			case <-runDone:
+				return
+			case <-ctx.Done():
+			case <-reader.Terminated():
+				if errors.Is(reader.TerminalError(), io.EOF) {
+					timer := time.NewTimer(shutdownTimeout)
+					defer timer.Stop()
+					select {
+					case <-runDone:
+						return
+					case <-ctx.Done():
+					case <-timer.C:
+					}
+				}
+			}
+			stream.recordError(pipe.InterruptWrite())
+		}()
+		defer func() { <-watcherDone }()
+	}
 	if shutdown != nil {
 		go func() {
 			select {
@@ -208,6 +235,10 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 		Writer: stream,
 	})
 	close(runDone)
+	if stream.busy != nil {
+		_ = stream.Close()
+		<-stream.busy.done
+	}
 	var shutdownErr error
 	if shutdown != nil {
 		shutdownErr = shutdown.wait()

@@ -50,6 +50,8 @@ type requestLimitedStream struct {
 	readBuffer     []byte
 	closeErr       error
 	reportError    func(error)
+	busy           *busyWriter
+	onEOF          func()
 }
 
 type limiter interface {
@@ -84,6 +86,11 @@ func (s *requestLimitedStream) Read(p []byte) (int, error) {
 		}
 		frame, err := s.reader.ReadFrame()
 		if err != nil {
+			if errors.Is(err, io.EOF) && s.busy != nil {
+				s.onEOF()
+				s.finishBusy()
+				<-s.busy.done
+			}
 			s.failRead(err)
 			return 0, err
 		}
@@ -98,7 +105,7 @@ func (s *requestLimitedStream) Read(p []byte) (int, error) {
 				s.recordError(err)
 				return 0, err
 			}
-			if _, err := s.writeUntrackedFrame(encoded); err != nil {
+			if err := s.writeBusy(busy[0].ID, encoded); err != nil {
 				s.recordError(err)
 				_ = s.Close()
 				return 0, err
@@ -157,6 +164,10 @@ func (s *requestLimitedStream) Write(p []byte) (int, error) {
 func (s *requestLimitedStream) Close() error {
 	s.closeOnce.Do(func() {
 		s.stop()
+		if s.busy != nil {
+			s.finishBusy()
+			s.recordError(s.busy.interrupt())
+		}
 		s.closeErr = errors.Join(s.reader.Close(), s.writer.Close())
 		if s.closeErr != nil {
 			s.recordError(s.closeErr)
@@ -199,7 +210,7 @@ func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, []*jsonrpc.Resp
 		s.nonCalls++
 		return frame, nil, nil
 	}
-	if _, duplicate := s.pending[request.ID]; duplicate {
+	if _, duplicate := s.pending[request.ID]; duplicate || (s.busy != nil && s.busy.reserved[request.ID]) {
 		return nil, nil, errDuplicateInFlightRequest
 	}
 	if len(s.pending)+s.responding >= s.maxInFlight {
@@ -289,7 +300,7 @@ func (s *requestLimitedStream) finishResponses(count int) {
 	s.mu.Unlock()
 }
 
-func (s *requestLimitedStream) writeUntrackedFrame(frame []byte) (int, error) {
+func (s *requestLimitedStream) writeUntrackedFrame(id jsonrpc.ID, frame []byte) (int, error) {
 	if len(frame) > s.maxOutputBytes {
 		return 0, errOutputTooLarge
 	}
@@ -297,6 +308,11 @@ func (s *requestLimitedStream) writeUntrackedFrame(frame []byte) (int, error) {
 	defer s.writeMu.Unlock()
 	if s.isStopped() {
 		return 0, io.ErrClosedPipe
+	}
+	if s.busy != nil {
+		s.mu.Lock()
+		delete(s.busy.reserved, id)
+		s.mu.Unlock()
 	}
 	n, err := s.writer.Write(frame)
 	if err == nil && n != len(frame) {

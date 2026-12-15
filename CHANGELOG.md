@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Process MCP cancellations while a slow stdout pipe holds busy replies. Disconnect when the bounded reply queue fills.
+
 - Preserve a failing doctor exit status when its text or JSON report is piped to a reader that closes early.
 
 - Abort local approval if the review display or confirmation prompt cannot be written, including when the output pipe closes.
