@@ -172,6 +172,19 @@ for protocol in ('2025-11-25', '2026-07-28'):
             finally:
                 work.stop()
                 personal.stop()
+            original_config = work.config.read_bytes()
+            before = json.loads(work.cli('log', 'verify', '--json'))
+            try:
+                renamed = json.loads(original_config)
+                renamed['identity']['name'] = 'renamed'
+                work.config.write_text(json.dumps(renamed))
+                refused = subprocess.run(work.command + ['--verbose', 'serve'], input='', text=True,
+                                         capture_output=True, timeout=30)
+                assert refused.returncode == 1 and 'serving signed mailbox' not in refused.stderr
+                after = json.loads(work.cli('log', 'verify', '--json'))
+                assert after == before, 'rejected mailbox startup advanced the signed journal'
+            finally:
+                work.config.write_bytes(original_config)
             for source in (work, personal):
                 assert json.loads(source.cli('log', 'verify', '--json'))['ok']
                 export = root / (source.name + '-export.jsonl')

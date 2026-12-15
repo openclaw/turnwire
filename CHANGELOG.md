@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the existing audit history when a mailbox fails to reopen. The startup attestation is recorded after mailbox recovery succeeds.
+
 - Check the macOS deployment target of every architecture in a universal binary.
 
 - Reject MCP frames with repeated JSON object keys before interpreting a signed transfer or recording its receipt.

@@ -64,24 +64,6 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 	if err != nil {
 		return fmt.Errorf("measure deployment: %w", err)
 	}
-	modified := "unknown"
-	if deployment.Modified != nil {
-		modified = strconv.FormatBool(*deployment.Modified)
-	}
-	if _, err := log.Append(audit.Event{
-		EventID: "deployment:" + deployment.Digest, ExchangeID: "deployment:" + deployment.DeploymentID,
-		RequestID: "startup:" + deployment.Digest, ConversationID: "deployment:" + deployment.DeploymentID,
-		Type: "service_started", Status: "attested",
-		Details: map[string]string{
-			"deployment_id": deployment.DeploymentID, "deployment_sha256": deployment.Digest,
-			"executable_sha256": deployment.ExecutableSHA256, "config_sha256": deployment.ConfigSHA256,
-			"policy_sha256": deployment.PolicySHA256, "peer_set_sha256": deployment.PeerSetSHA256,
-			"identity_public_key": deployment.PublicKey, "version": deployment.Version,
-			"commit": deployment.Commit, "modified": modified,
-		},
-	}); err != nil {
-		return fmt.Errorf("record deployment attestation: %w", err)
-	}
 	maxAge, _ := time.ParseDuration(cfg.Limits.MaxMessageAge)
 	peers := make(map[string]string, len(cfg.Identity.Peers))
 	for _, peer := range cfg.Identity.Peers {
@@ -104,6 +86,24 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 	})
 	if err != nil {
 		return err
+	}
+	modified := "unknown"
+	if deployment.Modified != nil {
+		modified = strconv.FormatBool(*deployment.Modified)
+	}
+	if _, err := log.Append(audit.Event{
+		EventID: "deployment:" + deployment.Digest, ExchangeID: "deployment:" + deployment.DeploymentID,
+		RequestID: "startup:" + deployment.Digest, ConversationID: "deployment:" + deployment.DeploymentID,
+		Type: "service_started", Status: "attested",
+		Details: map[string]string{
+			"deployment_id": deployment.DeploymentID, "deployment_sha256": deployment.Digest,
+			"executable_sha256": deployment.ExecutableSHA256, "config_sha256": deployment.ConfigSHA256,
+			"policy_sha256": deployment.PolicySHA256, "peer_set_sha256": deployment.PeerSetSHA256,
+			"identity_public_key": deployment.PublicKey, "version": deployment.Version,
+			"commit": deployment.Commit, "modified": modified,
+		},
+	}); err != nil {
+		return errors.Join(fmt.Errorf("record deployment attestation: %w", err), service.Shutdown(context.Background()))
 	}
 	if opts.verbose {
 		fmt.Fprintln(stderr, "turnwire: serving signed mailbox MCP over stdio")
