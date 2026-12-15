@@ -58,20 +58,46 @@ func metadataReplyCode(t *testing.T, frame string) int {
 func TestStdioExtremeMetadataNumbers(t *testing.T) {
 	one := "1" + strings.Repeat("0", 100001) + "e-100001"
 	overflow := "0." + strings.Repeat("0", 100000) + "2e100310"
+	zero := "-0e" + strings.Repeat("0", 1000)
+	const meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}`
+	const ping = `{"jsonrpc":"2.0","id":7,"method":"ping","params":{` + meta + `,"extension":`
+	const retry = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{` + meta + `},"name":"audit_checkpoint","arguments":{},"inputResponses":{"q":`
 	for _, tc := range []struct {
-		name    string
-		literal string
-		code    int
+		name, frame string
+		code        int
 	}{
-		{"finite", one, -32601},        // Modern protocol removes ping.
-		{"overflow", overflow, -32602}, // Metadata must decode as binary64 before negotiation.
+		{"metadata finite", ping + one + "}}}", -32601},
+		{"metadata overflow", ping + overflow + "}}}", -32602},
+		{"root finite", retry + `{"roots":[{"uri":"file:///fixture","_meta":{"v":` + one + `}}]}}}}`, 0},
+		{"root overflow", retry + `{"roots":[{"uri":"file:///fixture","_meta":{"v":` + overflow + `}}]}}}}`, -32602},
+		{"priority valid", retry + `{"role":"assistant","content":{"type":"text","text":"x","annotations":{"priority":0}}}}}}`, 0},
+		{"priority overflow", retry + `{"role":"assistant","content":{"type":"text","text":"x","annotations":{"priority":` + overflow + `}}}}}}`, -32602},
+		{"integer size valid", retry + `{"role":"assistant","content":{"type":"image","size":0}}}}}`, 0},
+		{"integer size", retry + `{"role":"assistant","content":{"type":"image","size":` + zero + `}}}}}`, -32602},
+		{"integer byte valid", retry + `{"role":"assistant","content":{"type":"image","data":[0]}}}}}`, 0},
+		{"integer byte", retry + `{"role":"assistant","content":{"type":"image","data":[` + zero + `]}}}}}`, -32602},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			frame := `{"jsonrpc":"2.0","id":7,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"extension":` + tc.literal + `}}}`
-			if code := metadataReplyCode(t, frame); code != tc.code {
-				t.Fatalf("got JSON-RPC error %d, want %d", code, tc.code)
+			if code := metadataReplyCode(t, tc.frame); code != tc.code {
+				t.Fatalf("got JSON-RPC code %d, want %d", code, tc.code)
 			}
 		})
+	}
+}
+
+func TestRetryNumberSpans(t *testing.T) {
+	raw := "1" + strings.Repeat("0", 1100) + "e-1100"
+	const normalized = "1e0"
+	arguments := `"arguments":{"_meta":{"value":` + raw + `}}`
+	field := func(key, literal string) string { return `"` + key + `":{"v":` + literal + `,"quoted":"` + raw + `"}` }
+	for _, keys := range [][2]string{{"_meta", `inputRespon\u0073es`}, {`inputRespon\u0073es`, "_meta"}} {
+		frame := func(left, right string) string {
+			return `{"method":"tools\u002fcall","params":{` + field(keys[0], left) + "," + arguments + "," + field(keys[1], right) + "," + field("INPUTRESPONSES", raw) + `}}`
+		}
+		got, err := normalizeMetadataNumbers([]byte(frame(raw, raw)))
+		if err != nil || string(got) != frame(normalized, normalized) {
+			t.Fatal("normalizing retry values changed unrelated bytes", err)
+		}
 	}
 }
 

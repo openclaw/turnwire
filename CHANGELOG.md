@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Handle long scientific numbers in MCP request metadata consistently across Go versions while preserving tool argument bytes.
+- Handle long scientific numbers in MCP request metadata and tool retry responses consistently across Go versions while preserving tool argument bytes.
 
 - Reject audit directory paths containing a NUL when loading or writing configuration.
 

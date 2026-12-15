@@ -2,14 +2,14 @@ package mcpserver
 
 import (
 	"bytes"
+	"encoding/json"
 	"strconv"
 	"strings"
 )
 
-// The SDK decodes params._meta into map[string]any. Long mantissas and
-// compensating exponents can produce different binary64 range decisions
-// across supported Go versions. Put the decimal point after the first
-// significant digit before the SDK reads those values.
+// The SDK decodes request metadata and tool retry responses with binary64
+// fields. Normalize long scientific tokens there before decoding so that
+// compensating exponents give the same range decision across Go versions.
 func normalizeMetadataNumbers(frame []byte) ([]byte, error) {
 	if len(frame) < longDecimalBytes {
 		return frame, nil
@@ -17,43 +17,37 @@ func normalizeMetadataNumbers(frame []byte) ([]byte, error) {
 	if start, _ := nextLongDecimal(frame, 0); start == len(frame) {
 		return frame, nil
 	}
-	params, err := objectMember(frame, "params")
+	_, method, params, err := idFields(frame, false)
 	if err != nil || params.end == 0 {
 		return frame, err
 	}
-	meta, err := objectMember(params.value(frame), "_meta")
-	if err != nil || meta.end == 0 {
-		return frame, err
+	var methodName string
+	if method.end != 0 {
+		_ = json.Unmarshal(method.value(frame), &methodName)
 	}
-	meta.start += params.start
-	meta.end += params.start
-	value := meta.value(frame)
-	if len(value) == 0 || value[0] != '{' {
-		return frame, nil
-	}
-
 	var out []byte
 	copied := 0
-	for start, end := nextLongDecimal(value, 0); start < len(value); start, end = nextLongDecimal(value, end) {
-		out = append(out, frame[copied:meta.start+start]...)
-		out = append(out, scientificNotation(string(value[start:end]))...)
-		copied = meta.start + end
-	}
-	if copied == 0 {
-		return frame, nil
-	}
-	return append(out, frame[copied:]...), nil
-}
-
-func objectMember(data []byte, name string) (wireField, error) {
-	var found wireField
-	err := visitWireFields(data, func(key string, value wireField) error {
-		if key == name {
-			found = value
+	err = visitWireFields(params.value(frame), func(key string, field wireField) error {
+		if key != "_meta" && !(methodName == "tools/call" && key == "inputResponses") {
+			return nil
+		}
+		field.start += params.start
+		field.end += params.start
+		value := field.value(frame)
+		if len(value) == 0 || value[0] != '{' {
+			return nil
+		}
+		for start, end := nextLongDecimal(value, 0); start < len(value); start, end = nextLongDecimal(value, end) {
+			out = append(out, frame[copied:field.start+start]...)
+			out = append(out, scientificNotation(string(value[start:end]))...)
+			copied = field.start + end
 		}
 		return nil
 	})
-	return found, err
+	if err != nil || copied == 0 {
+		return frame, err
+	}
+	return append(out, frame[copied:]...), nil
 }
 
 // Short JSON numbers cannot have a long mantissa cancelling a large exponent.
@@ -106,7 +100,8 @@ func scientificNotation(literal string) string {
 	whole, frac, _ := strings.Cut(mantissa, ".")
 	digits := strings.TrimLeft(whole+frac, "0")
 	if digits == "" {
-		return sign + "0"
+		// Integer and byte fields reject exponent notation, including for zero.
+		return sign + "0e0"
 	}
 
 	// Only exponents that can cancel the mantissa length need an exact
