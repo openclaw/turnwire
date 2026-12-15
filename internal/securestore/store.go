@@ -195,6 +195,15 @@ func CreateAt(directory *os.File, name string, data []byte) error {
 // CreateStreamAt publishes an owner-only file without buffering the full
 // stream. An interrupted or failed producer cannot expose a partial final file.
 func CreateStreamAt(directory *os.File, name string, write func(io.Writer) error) error {
+	exists, err := owneronly.EntryExistsAt(directory, name)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return os.ErrExist
+	}
+	// A competing producer can still win after this check.
+
 	store := Store{directory: directory, syncDirectory: (*os.File).Sync}
 	return store.stage(name, write, owneronly.RenameExclusiveAt)
 }

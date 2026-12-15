@@ -64,6 +64,22 @@ func OpenDirectoryAtNoFollow(parent *os.File, name string) (*os.File, error) {
 	return OpenAtNoFollow(parent, name, unix.O_RDONLY|unix.O_DIRECTORY, 0)
 }
 
+// EntryExistsAt inspects a single entry without opening it or following links.
+func EntryExistsAt(parent *os.File, name string) (bool, error) {
+	if parent == nil {
+		return false, unix.EBADF
+	}
+	if err := validateEntryName(name); err != nil {
+		return false, err
+	}
+	var info unix.Stat_t
+	err := unix.Fstatat(int(parent.Fd()), name, &info, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // MkdirAt creates one directory entry relative to a held parent.
 func MkdirAt(parent *os.File, name string, perm os.FileMode) error {
 	if parent == nil {

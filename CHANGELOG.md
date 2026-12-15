@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Publish a redacted audit export only after its signed checkpoint and all entries have been written. Interrupted exports can reuse their intended filename.
+- Publish a redacted audit export only after its signed checkpoint and all entries have been written. Interrupted exports can reuse their intended filename. An occupied destination is rejected before streaming.
 
 - Keep redacted audit exports out of managed state directories and sign them with the identity bound to the opened log.
 

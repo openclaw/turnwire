@@ -131,10 +131,36 @@ func TestStreamPublicationRequiresCompleteProducer(t *testing.T) {
 	if err := CreateStreamAt(parent, "export.jsonl", complete); err != nil {
 		t.Fatal(err)
 	}
-	if err := CreateStreamAt(parent, "export.jsonl", func(w io.Writer) error { _, err := io.WriteString(w, "new"); return err }); !errors.Is(err, os.ErrExist) {
+	if err := CreateStreamAt(parent, "export.jsonl", func(io.Writer) error {
+		t.Fatal("producer ran despite an existing output")
+		return nil
+	}); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("replaced published export: %v", err)
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "entry\ncheckpoint\n" {
 		t.Fatalf("published %q, %v", data, err)
+	}
+}
+
+func TestStreamProducerCannotReplaceConcurrentOutput(t *testing.T) {
+	dir := t.TempDir()
+	parent, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	path := filepath.Join(dir, "export")
+	err = CreateStreamAt(parent, "export", func(w io.Writer) error {
+		if err := os.WriteFile(path, []byte("winner"), 0600); err != nil {
+			return err
+		}
+		_, err := io.WriteString(w, "loser")
+		return err
+	})
+	if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("collision error: %v", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "winner" {
+		t.Fatalf("winner=%q, %v", got, err)
 	}
 }

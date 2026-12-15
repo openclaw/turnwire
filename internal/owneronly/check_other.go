@@ -49,6 +49,10 @@ func OpenDirectoryAtNoFollow(_ *os.File, _ string) (*os.File, error) {
 	return nil, ErrUnsupported
 }
 
+func EntryExistsAt(_ *os.File, _ string) (bool, error) {
+	return false, ErrUnsupported
+}
+
 func MkdirAt(_ *os.File, _ string, _ os.FileMode) error {
 	return ErrUnsupported
 }
