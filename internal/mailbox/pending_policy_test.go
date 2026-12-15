@@ -2,8 +2,11 @@ package mailbox
 
 import (
 	"context"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/openclaw/turnwire/internal/approval"
 	"github.com/openclaw/turnwire/internal/guard"
 )
 
@@ -68,6 +71,34 @@ func TestPendingReviewSurvivesALaterAllow(t *testing.T) {
 					t.Fatalf("approved receipt: %+v, %v", granted, err)
 				}
 			})
+		}
+	}
+}
+
+func TestAuditedReviewSurvivesFailureBeforePendingWrite(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		model := &fakeGuard{verdict: guard.Verdict{Decision: guard.DecisionReview, ReasonCode: "ambiguous"}}
+		peer := newEndpoint(t, "sender", map[string]string{"receiver": strings.Repeat("A", 43)}, model)
+		input := SendInput{RequestID: "retry", ConversationID: "thread", Destination: "receiver", Text: "status update"}
+		broken, err := approval.Open(filepath.Dir(peer.log.Path()), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := broken.Close(); err != nil {
+			t.Fatal(err)
+		}
+		peer.service.approvals = broken
+		if _, err := peer.service.Send(context.Background(), input); err == nil {
+			t.Fatal("first pending write succeeded with a closed store")
+		}
+		peer.service.approvals = peer.approvals
+		if restart {
+			peer = restartService(t, peer)
+		}
+		model.verdict = guard.Verdict{Decision: guard.DecisionAllow, ReasonCode: "allowed"}
+		out, err := peer.service.Send(context.Background(), input)
+		if err != nil || out.Status != "review_required" || out.Envelope != nil || out.ReasonCode != "ambiguous" {
+			t.Fatalf("restart=%t: audited review lost: %s, %v", restart, out.Status, err)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/openclaw/turnwire/internal/audit"
+	"github.com/openclaw/turnwire/internal/guard"
 )
 
 type requestRecord struct {
@@ -58,6 +59,9 @@ func (s *Service) rebuildIndex() error {
 			prior := decisions[scope]
 			decision, reason := effectiveDecision(prior.decision, prior.reason, entry.Details["decision"], entry.Details["reason_code"])
 			decisions[scope] = decisionState{decision, reason}
+			s.retainReview(scope, decision, reason)
+		case eventApprovalRequired:
+			s.retainReview(scope, guard.DecisionReview, entry.ErrorCode)
 
 		case eventMessageSubmitted:
 			binding := hashText(entry.Details["destination"] + "\x00" + entry.ConversationID + "\x00" + entry.Text)

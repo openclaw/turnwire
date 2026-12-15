@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep a pending inbound or outbound review binding in force across retries and restarts, including when the provider subsequently allows the message.
+- Keep a pending inbound or outbound review binding in force across retries and restarts, including when the provider subsequently allows the message or the process stops before saving the pending file.
 
 - Evaluate both timestamp bounds of a signed message or receipt at the same instant so a wall-clock rollback cannot admit stale input.
 

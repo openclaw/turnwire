@@ -67,6 +67,7 @@ func (s *Service) evaluate(ctx context.Context, messageID, requestID, conversati
 		return "", "", guard.Evaluation{}, audit.Entry{}, err
 	}
 	decision, reason := effectiveDecision(deterministicDecision, deterministicReason, evaluation.Decision, evaluation.ReasonCode)
+	decision, reason = s.retainReview(direction+":"+messageID, decision, reason)
 	if decision != guard.DecisionDeny {
 		binding := approval.Binding{MessageID: messageID, Direction: direction, Source: source, Destination: destination, BodySHA256: hashText(text)}
 		pending, err := s.approvals.PendingFor(binding)
@@ -78,6 +79,23 @@ func (s *Service) evaluate(ctx context.Context, messageID, requestID, conversati
 		}
 	}
 	return decision, reason, evaluation, entry, nil
+}
+
+// Index the first effective review as soon as its
+// guard event is durable. The pending file may still need to be created.
+func (s *Service) retainReview(scope, decision, reason string) (string, string) {
+	if decision == guard.DecisionDeny {
+		return decision, reason
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if prior, ok := s.reviewReasons[scope]; ok {
+		return guard.DecisionReview, prior
+	}
+	if decision == guard.DecisionReview {
+		s.reviewReasons[scope] = reason
+	}
+	return decision, reason
 }
 
 func (s *Service) savePending(messageID, direction, source, destination, text, reason, createdAt string) error {

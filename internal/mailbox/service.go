@@ -72,19 +72,20 @@ type Service struct {
 	lifecycleCtx     context.Context
 	lifecycleCancel  context.CancelFunc
 
-	acceptMu     sync.Mutex // serialize acceptance appends with inbox publication
-	mu           sync.Mutex
-	closing      bool
-	active       map[string]string
-	requests     map[string]requestRecord
-	sent         map[string]Envelope
-	received     map[string]receivedRecord
-	seenInbound  map[string]string
-	confirmed    map[string]ConfirmOutput
-	inbox        []Message
-	workers      sync.WaitGroup
-	shutdownOnce sync.Once
-	drained      chan struct{}
+	acceptMu      sync.Mutex // serialize acceptance appends with inbox publication
+	mu            sync.Mutex
+	closing       bool
+	active        map[string]string
+	requests      map[string]requestRecord
+	sent          map[string]Envelope
+	received      map[string]receivedRecord
+	reviewReasons map[string]string
+	seenInbound   map[string]string
+	confirmed     map[string]ConfirmOutput
+	inbox         []Message
+	workers       sync.WaitGroup
+	shutdownOnce  sync.Once
+	drained       chan struct{}
 }
 
 type limiter interface {
@@ -145,8 +146,8 @@ func New(opts Options) (*Service, error) {
 		now:           now,
 		active:        make(map[string]string), requests: make(map[string]requestRecord),
 		sent: make(map[string]Envelope), received: make(map[string]receivedRecord), seenInbound: make(map[string]string),
-		confirmed: make(map[string]ConfirmOutput),
-		drained:   make(chan struct{}), lifecycleCtx: lifecycleCtx, lifecycleCancel: lifecycleCancel,
+		confirmed: make(map[string]ConfirmOutput), reviewReasons: make(map[string]string),
+		drained: make(chan struct{}), lifecycleCtx: lifecycleCtx, lifecycleCancel: lifecycleCancel,
 	}
 	if err := service.rebuildIndex(); err != nil {
 		_ = requestBudget.Close()
