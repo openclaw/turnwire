@@ -85,7 +85,12 @@ func Verify(publicKeyText string, value any, signatureText string) error {
 	if err != nil || len(publicKey) != ed25519.PublicKeySize {
 		return errors.New("peer public key is invalid")
 	}
-	signature, err := base64.RawStdEncoding.DecodeString(signatureText)
+	// The signature text is part of the envelope's replay and receipt hash.
+	// Require the one spelling emitted by Sign, including zero trailing bits.
+	if len(signatureText) != base64.RawStdEncoding.EncodedLen(ed25519.SignatureSize) {
+		return errors.New("signature is invalid")
+	}
+	signature, err := base64.RawStdEncoding.Strict().DecodeString(signatureText)
 	if err != nil || len(signature) != ed25519.SignatureSize {
 		return errors.New("signature is invalid")
 	}

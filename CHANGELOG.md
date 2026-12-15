@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject alternate signature encodings before binding a message ID or issuing its delivery receipt.
+
 - Build with Go 1.27.5 on Linux and Go 1.26.12 on macOS to fix reachable standard-library vulnerabilities while preserving Go 1.26 source and macOS 12 support.
 - Refresh OS support to `golang.org/x/sys` v0.51.0, thanks @dependabot. #62
 
