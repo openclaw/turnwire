@@ -64,6 +64,9 @@ func (s *Service) rebuildIndex() error {
 			s.retainReview(scope, guard.DecisionReview, entry.ErrorCode)
 
 		case eventMessageSubmitted:
+			if entry.Details["source"] != s.signer.Name() {
+				return errors.New("outbound proposal does not match the configured endpoint name")
+			}
 			binding := hashText(entry.Details["destination"] + "\x00" + entry.ConversationID + "\x00" + entry.Text)
 			s.requests[sendClaimKey(entry.RequestID)] = requestRecord{hash: binding, messageID: messageID, createdAt: entry.Timestamp, bodyHash: entry.TextSHA256}
 		case eventMessageBlocked:
@@ -111,6 +114,9 @@ func (s *Service) rebuildIndex() error {
 			received.output.AuditSequence, received.output.AuditHead = entry.Seq, entry.EntryHash
 			s.received[messageID] = received
 		case eventInboundVerified:
+			if entry.Details["destination"] != s.signer.Name() {
+				return errors.New("verified inbound message does not match the configured endpoint name")
+			}
 			s.seenInbound[messageID] = entry.Details["envelope_sha256"]
 		case eventDeliveryConfirmed:
 			s.confirmed[messageID] = ConfirmOutput{Status: "confirmed", MessageID: messageID, AuditSequence: entry.Seq, AuditHead: entry.EntryHash}

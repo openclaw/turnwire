@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse to serve a transfer journal under a different local endpoint name, including when the original signing key is still installed.
+
 - Reject damaged approval records with invalid directions or endpoint names before displaying the message or granting approval.
 
 - Apply the payment-card checksum and token boundaries to the same number so unrelated digit strings cannot jointly trigger review.

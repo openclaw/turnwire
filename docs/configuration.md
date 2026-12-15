@@ -73,7 +73,10 @@ Add peers with `turnwire peer add NAME PUBLIC_KEY`.
 Choose a certificate destination outside the audit and approvals directories. After an interruption, rerun the same operation. A committed key change recovers its exact signed certificate from the audit log. An existing output with different contents is preserved. Choose a fresh output path if the requested path is occupied. If recording completion exceeds the audit quota, increase the quota and retry. Once completion is recorded, a new operation requires a fresh output path.
 
 Changing the identity name while reusing a private key changes the signed
-logical identity. Treat that as key management; update both peers explicitly.
+logical identity. Once the journal contains an outbound proposal or a verified
+inbound message, the service requires the original local identity name to replay
+it. To use a new name, initialize a separate state directory and update the
+peer pins explicitly.
 
 ## Deployment identity
 

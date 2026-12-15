@@ -3,28 +3,35 @@ package mailbox
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/guard"
+	"github.com/openclaw/turnwire/internal/identity"
 )
 
-func restartService(t *testing.T, endpoint endpointFixture) endpointFixture {
-	t.Helper()
+func restartOptions(endpoint endpointFixture) Options {
 	old := endpoint.service
-	if err := old.Shutdown(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	service, err := New(Options{
+	return Options{
 		Audit: endpoint.log, Signer: endpoint.signer, Peers: old.peers, Guard: old.guard,
 		Approvals: endpoint.approvals, Policy: old.policy, PolicyVersion: old.policyVersion,
 		DeploymentSHA256: old.deploymentSHA256, MaxMessageBytes: old.maxMessageBytes,
 		Timeout: old.timeout, MaxMessageAge: old.maxMessageAge, MaxConcurrent: cap(old.semaphore),
 		MaxRequestsPerMinute: maxRequestsPerMinute, MaxGuardCallsPerHour: maxGuardCallsPerHour,
 		Now: old.now,
-	})
+	}
+}
+
+func restartService(t *testing.T, endpoint endpointFixture) endpointFixture {
+	t.Helper()
+	if err := endpoint.service.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	service, err := New(restartOptions(endpoint))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,5 +193,45 @@ func TestReturnedMessagesAndReceiptsAreCallerOwned(t *testing.T) {
 		if delivered.Acknowledgement == nil || *delivered.Acknowledgement != receipt {
 			t.Fatalf("retry %d returned a changed acknowledgement", i)
 		}
+	}
+}
+
+func TestRestartRejectsTransfersForAnotherEndpointName(t *testing.T) {
+	allow := guard.Verdict{Decision: guard.DecisionAllow, ReasonCode: "allowed", DataClasses: []string{"coordination"}, Explanation: "Synthetic note."}
+	deny := guard.Verdict{Decision: guard.DecisionDeny, ReasonCode: "denied", DataClasses: []string{"coordination"}, Explanation: "Synthetic note."}
+	sender := newEndpoint(t, "sender", map[string]string{}, &fakeGuard{verdict: allow})
+	receiver := newEndpoint(t, "receiver", map[string]string{"sender": sender.signer.PublicKey()}, &fakeGuard{verdict: deny})
+	sender.service.peers["receiver"] = receiver.signer.PublicKey()
+	ctx := context.Background()
+	sent, err := sender.service.Send(ctx, SendInput{RequestID: "bound-request", Destination: "receiver", Text: "Meeting at noon."})
+	if err != nil || sent.Envelope == nil {
+		t.Fatalf("send: %v, %v", sent.Status, err)
+	}
+	// A denied inbound transfer binds the receiver without creating a local receipt.
+	got, err := receiver.service.Receive(ctx, ReceiveInput{Envelope: *sent.Envelope})
+	if err != nil || got.Status != "denied" {
+		t.Fatalf("receive: %v, %v", got.Status, err)
+	}
+	for _, endpoint := range []endpointFixture{sender, receiver} {
+		t.Run(endpoint.signer.Name(), func(t *testing.T) {
+			if err := endpoint.service.Shutdown(ctx); err != nil {
+				t.Fatal(err)
+			}
+			renamed, err := identity.LoadOrCreate(filepath.Dir(endpoint.log.Path()), "renamed", false)
+			if err != nil || renamed.PublicKey() != endpoint.signer.PublicKey() {
+				t.Fatalf("load original key under changed name: %v", err)
+			}
+			opts := restartOptions(endpoint)
+			opts.Signer = renamed
+			service, err := New(opts)
+			if err == nil {
+				_ = service.Shutdown(ctx)
+				t.Fatal("replayed another endpoint's message history")
+			}
+			if !strings.Contains(err.Error(), "endpoint name") {
+				t.Fatalf("unexpected startup error: %v", err)
+			}
+			restartService(t, endpoint)
+		})
 	}
 }
