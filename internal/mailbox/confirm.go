@@ -48,6 +48,14 @@ func (s *Service) Confirm(ctx context.Context, input ConfirmInput) (ConfirmOutpu
 		return ConfirmOutput{}, err
 	}
 	defer release()
+	// Another caller may have committed after our initial lookup and
+	// released its claim before we acquired ours.
+	s.mu.Lock()
+	existing, confirmed = s.confirmed[ack.MessageID]
+	s.mu.Unlock()
+	if confirmed {
+		return existing, nil
+	}
 	ackJSON, err := json.Marshal(ack)
 	if err != nil {
 		return ConfirmOutput{}, fmt.Errorf("encode acknowledgement: %w", err)

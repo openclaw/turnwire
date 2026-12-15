@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep concurrent confirmation retries bound to a single audit receipt.
+
 - Reject alternate signature encodings before binding a message ID or issuing its delivery receipt.
 
 - Build with Go 1.27.5 on Linux and Go 1.26.12 on macOS to fix reachable standard-library vulnerabilities while preserving Go 1.26 source and macOS 12 support.
