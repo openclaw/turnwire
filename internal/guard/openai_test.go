@@ -119,6 +119,8 @@ func TestResponsesGuardRequiresSingleCompleteVerdict(t *testing.T) {
 		{"case aliased content", `[{"type":"message","role":"assistant","Content":[{"type":"refusal"}],"content":[` + allow + `]}]`, false},
 		{"duplicate type", `[` + message(allow) + `,{"type":"function_call","type":"reasoning"}]`, false},
 		{"duplicate classification", `[` + message(`{"type":"output_text","text":"{\"classification\":\"deny_secret\",\"classification\":\"allow_public\",\"explanation\":\"Routine.\"}"}`) + `]`, false},
+		{"capitalized classification", `[` + message(strings.Replace(allow, "classification", "Classification", 1)) + `]`, false},
+		{"capitalized explanation", `[` + message(strings.Replace(allow, "explanation", "Explanation", 1)) + `]`, false},
 		{"wrong role", `[{"type":"message","role":"user","content":[` + allow + `]}]`, false},
 		{"empty output", `[]`, false},
 	}

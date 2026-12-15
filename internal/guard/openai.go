@@ -201,17 +201,15 @@ func (g *HTTP) Evaluate(ctx context.Context, input Input) (Evaluation, error) {
 	if err := strictjson.ValidateUniqueKeys([]byte(text)); err != nil {
 		return Evaluation{}, errors.New("guard verdict is ambiguous or invalid JSON")
 	}
-	var rawVerdict modelVerdict
-	decoder := json.NewDecoder(strings.NewReader(text))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&rawVerdict); err != nil {
+	// JSON Schema property names are case-sensitive. Decoding into a Go
+	// struct would also accept capitalized aliases of the required keys.
+	var fields map[string]string
+	if err := json.Unmarshal([]byte(text), &fields); err != nil || len(fields) != 2 {
 		return Evaluation{}, errors.New("guard verdict does not match the schema")
 	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Evaluation{}, errors.New("guard verdict contains trailing data")
-	}
-	verdict, err := verdictForClassification(rawVerdict)
+	verdict, err := verdictForClassification(modelVerdict{
+		Classification: fields["classification"], Explanation: fields["explanation"],
+	})
 	if err != nil {
 		return Evaluation{}, err
 	}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the exact case-sensitive property names from the guard verdict schema.
+
 - Reject an explicitly unfinished verdict message even when the enclosing guard response reports completion.
 
 - Reject identity certificate destinations in the audit and approvals directories before changing a key.
