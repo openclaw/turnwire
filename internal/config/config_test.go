@@ -178,3 +178,24 @@ func TestLoadRejectsConflictingConfigFields(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadPreservesExactConfigText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, value := range []string{string([]byte{0xff}), `\uD800`, `\uDC00`} {
+		write(`{"guard":{"policy":"` + value + `"}}`)
+		if _, err := Load(path); err == nil {
+			t.Errorf("invalid policy text accepted: %q", value)
+		}
+	}
+	write(`{"GUARD":{"POLICY":"allow \uD83D\uDC3E"}}`)
+	cfg, err := Load(path)
+	if err != nil || cfg.Guard.Policy != "allow 🐾" {
+		t.Fatalf("valid single alias and surrogate pair: %q, %v", cfg.Guard.Policy, err)
+	}
+}
