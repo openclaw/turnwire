@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record a provider failure when an evaluator returns an unsupported policy decision.
+
 - Preserve the current budget when a new window starts outside the timestamp range the counter can reload.
 
 - Require the revocation checkpoint signer to match the prepared key. When recovering a committed revocation, verify both signatures and identity pins before publishing the saved certificate.

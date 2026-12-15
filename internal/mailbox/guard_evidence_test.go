@@ -66,3 +66,31 @@ func TestGuardEvidenceFitsDurableAudit(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluatorDecisionContract(t *testing.T) {
+	for _, decision := range []string{guard.DecisionAllow, guard.DecisionReview, guard.DecisionDeny, "", "unknown"} {
+		t.Run("decision_"+decision, func(t *testing.T) {
+			evaluator := &fakeGuard{verdict: guard.Verdict{Decision: decision, ReasonCode: "fixture"}}
+			ep := newEndpoint(t, "work", nil, evaluator)
+			got, _, _, event, err := ep.service.evaluate(context.Background(), "message", "request", "conversation",
+				"outbound", "work", "peer", "meeting notes")
+			if evaluator.callCount() != 1 {
+				t.Fatal("expected one evaluation")
+			}
+			entries, scanErr := ep.log.ReadAll()
+			if scanErr != nil || len(entries) != 2 || entries[0].Type != eventDeterministicGuard || entries[1].EntryHash != event.EntryHash {
+				t.Fatalf("unexpected evaluation audit history: %v, %v", len(entries), scanErr)
+			}
+			switch decision {
+			case guard.DecisionAllow, guard.DecisionReview, guard.DecisionDeny:
+				if err != nil || got != decision || event.Type != eventModelGuard {
+					t.Fatalf("supported decision %q: result %q, event %q, error %v", decision, got, event.Type, err)
+				}
+			default:
+				if err == nil || got != "" || event.Type != eventGuardFailed || event.ErrorCode != "provider_error" {
+					t.Fatalf("undefined decision: result %q, event %q, code %q, error %v", got, event.Type, event.ErrorCode, err)
+				}
+			}
+		})
+	}
+}

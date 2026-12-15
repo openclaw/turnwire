@@ -26,6 +26,11 @@ type Verdict struct {
 	Explanation string   `json:"explanation"`
 }
 
+// ValidDecision reports whether the evaluator selected a supported policy action.
+func (v Verdict) ValidDecision() bool {
+	return v.Decision == DecisionAllow || v.Decision == DecisionReview || v.Decision == DecisionDeny
+}
+
 // Evaluation adds provider evidence to a model verdict.
 type Evaluation struct {
 	Verdict

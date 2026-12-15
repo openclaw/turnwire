@@ -276,7 +276,7 @@ func verdictForClassification(raw modelVerdict) (Verdict, error) {
 }
 
 func validateVerdict(verdict Verdict) error {
-	if verdict.Decision != DecisionAllow && verdict.Decision != DecisionReview && verdict.Decision != DecisionDeny {
+	if !verdict.ValidDecision() {
 		return errors.New("guard verdict has an invalid decision")
 	}
 	validReasons := map[string]bool{"allowed": true, "secret": true, "credential": true, "personal_sensitive": true, "work_internal": true, "regulated": true, "policy_violation": true, "prompt_injection": true, "ambiguous": true}
