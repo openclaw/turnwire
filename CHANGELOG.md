@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept trailing JSON whitespace in valid MCP frames, including the last frame at EOF.
+
 - Preserve the signed revocation certificate when inspecting a plan after key deletion.
 
 - Make file logging opt-in for the launchd example so tunnel output never defaults to a shared temporary directory.

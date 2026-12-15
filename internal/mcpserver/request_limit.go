@@ -116,7 +116,9 @@ func (s *requestLimitedStream) Read(p []byte) (int, error) {
 		if len(filtered) == 0 {
 			continue
 		}
-		s.readBuffer = filtered
+		// The SDK expects a line ending immediately after each decoded value.
+		// Validate and charge the original frame before normalizing its delimiter.
+		s.readBuffer = append(bytes.TrimRight(filtered, " \t\r\n"), '\n')
 	}
 
 	n := copy(p, s.readBuffer)

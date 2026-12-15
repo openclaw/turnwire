@@ -16,6 +16,7 @@ import (
 	"github.com/openclaw/turnwire/internal/testutil"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestTransportCallLimit(t *testing.T) {
@@ -36,6 +37,54 @@ func TestTransportCallLimit(t *testing.T) {
 		if _, err := transportCallLimit(model); err == nil {
 			t.Fatalf("transportCallLimit(%d) error = nil, want validation failure", model)
 		}
+	}
+}
+
+func TestSDKReadsValidatedFramesWithTrailingWhitespace(t *testing.T) {
+	const frame = `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"label":"keep "}}`
+	for _, test := range []struct {
+		name   string
+		ending string
+	}{
+		{"LF", " \t\n"},
+		{"CRLF", "\t \r\n"},
+		{"EOF", " \t"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input := frame + test.ending
+			hasNext := strings.HasSuffix(test.ending, "\n")
+			if hasNext {
+				input += `{"jsonrpc":"2.0","id":2,"method":"ping"}` + "\n"
+			}
+			stream := newStaticLimitedStream(input, &lockedWriteCloser{}, 2)
+			transport := &mcp.IOTransport{Reader: stream, Writer: stream}
+			conn, err := transport.Connect(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+			msg, err := conn.Read(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			req, ok := msg.(*jsonrpc.Request)
+			if !ok || req.ID != mustID(t, 1) || string(req.Params) != `{"label":"keep "}` {
+				t.Fatalf("first request = %#v", msg)
+			}
+			if hasNext {
+				msg, err := conn.Read(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				req, ok := msg.(*jsonrpc.Request)
+				if !ok || req.ID != mustID(t, 2) {
+					t.Fatalf("next request = %#v", msg)
+				}
+			}
+			if _, err := conn.Read(t.Context()); !errors.Is(err, io.EOF) {
+				t.Fatalf("final read = %v, want EOF", err)
+			}
+		})
 	}
 }
 

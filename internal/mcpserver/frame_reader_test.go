@@ -67,6 +67,14 @@ func TestBoundedFrameReaderRejectsOversizedFrame(t *testing.T) {
 	}
 }
 
+func TestBoundedFrameReaderCountsTrailingWhitespace(t *testing.T) {
+	const value = `{"id":1}`
+	reader := newBoundedFrameReadCloser(strings.NewReader(value+" \t\r\n"), len(value)+1)
+	if _, err := reader.ReadFrame(); !errors.Is(err, errFrameTooLarge) {
+		t.Fatalf("padded frame error = %v, want %v", err, errFrameTooLarge)
+	}
+}
+
 func TestBoundedFrameReaderRejectsIncompleteJSONPerFrame(t *testing.T) {
 	// Each newline-delimited payload is individually below the frame limit. The
 	// first incomplete value must be rejected before any bytes reach the SDK;
