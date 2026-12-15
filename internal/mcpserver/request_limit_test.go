@@ -288,6 +288,35 @@ func TestRequestLimitedStreamCountsInboundResponsesAsNonCalls(t *testing.T) {
 	}
 }
 
+func TestRequestLimitedStreamChargesDuplicateDecodedKeys(t *testing.T) {
+	for _, arguments := range []string{
+		`{"envelope":{"destination":"other","destination":"work"}}`,
+		`{"acknowledgement":{"source":"other","\u0073ource":"work"}}`,
+		`{"nested":[{"id":1,"id":2}]}`,
+	} {
+		frame := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"receive_message","arguments":` + arguments + "}}\n"
+		stream := newStaticLimitedStream(frame, &lockedWriteCloser{}, 1)
+		budget := testutil.NewWindowBudget(1, time.Minute)
+		stream.requestBudget = budget
+		t.Cleanup(func() { _ = stream.Close() })
+		if data, err := readStreamFrame(stream); err == nil || len(data) != 0 {
+			t.Errorf("forwarded ambiguous frame: %q, %v", data, err)
+		}
+		if allowed, err := budget.Take(time.Now()); allowed || err != nil {
+			t.Errorf("budget after ambiguous frame = %v, %v", allowed, err)
+		}
+	}
+}
+
+func TestRequestLimitedStreamPreservesDistinctDictionaryKeys(t *testing.T) {
+	frame := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"_meta":{"key":1,"Key":2},"items":[{"id":1},{"id":2}]}}`
+	stream := newStaticLimitedStream(frame+"\n", &lockedWriteCloser{}, 1)
+	t.Cleanup(func() { _ = stream.Close() })
+	if got, err := readStreamFrame(stream); err != nil || strings.TrimSpace(string(got)) != frame {
+		t.Fatalf("reading distinct keys: %s, %v", got, err)
+	}
+}
+
 func TestRequestLimitedStreamBudgetsSchemaInvalidCallsBeforeSDK(t *testing.T) {
 	// A tools/call without params fails typed tool validation, but it must still
 	// consume the transport budget before reaching the SDK.

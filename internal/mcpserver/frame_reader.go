@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -173,8 +174,8 @@ func validateStrictJSONText(data []byte) error {
 	if err := strictjson.ValidateText(data); err != nil {
 		return err
 	}
-	if err := strictjson.ValidateExactKeys(data); err != nil {
-		return errors.Join(errInvalidJSONFrame, err)
+	if !json.Valid(data) {
+		return errInvalidJSONFrame
 	}
 	return nil
 }

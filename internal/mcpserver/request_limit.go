@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openclaw/turnwire/internal/strictjson"
+
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 )
 
@@ -182,6 +184,9 @@ func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, []*jsonrpc.Resp
 	allowed, budgetErr := s.requestBudget.Take(time.Now())
 	if budgetErr != nil || !allowed {
 		return nil, nil, errRequestBudgetExhausted
+	}
+	if err := strictjson.ValidateExactKeys(frame); err != nil {
+		return nil, nil, err
 	}
 	frame, err := normalizeFrameIDs(frame)
 	if err != nil {
