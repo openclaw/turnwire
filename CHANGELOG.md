@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make file logging opt-in for the launchd example so tunnel output never defaults to a shared temporary directory.
+
 - Handle long scientific numbers in MCP request metadata and tool retry responses consistently across Go versions while preserving tool argument bytes.
 
 - Reject audit directory paths containing a NUL when loading or writing configuration.

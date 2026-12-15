@@ -47,6 +47,12 @@ starting point. Adjust absolute paths, profile name, OS account, state path,
 and secret injection locally. Run `tunnel-client doctor --profile turnwire
 --explain` before enabling supervision.
 
+The launchd example leaves file logging unconfigured. To retain stdout and
+stderr, create a directory owned by the service account with mode `0700`.
+Set `StandardOutPath` and `StandardErrorPath` to absolute file paths inside it.
+For an installed copy that still points at `/var/tmp`, remove or update both
+keys before reloading the job.
+
 ## Audit and retention
 
 The encrypted audit chain is authoritative protocol state, including replay

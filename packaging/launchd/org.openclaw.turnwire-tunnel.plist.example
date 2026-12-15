@@ -20,10 +20,6 @@
   </dict>
   <key>ProcessType</key>
   <string>Background</string>
-  <key>StandardOutPath</key>
-  <string>/var/tmp/turnwire-tunnel.stdout.log</string>
-  <key>StandardErrorPath</key>
-  <string>/var/tmp/turnwire-tunnel.stderr.log</string>
   <key>Umask</key>
   <integer>63</integer>
 </dict>
