@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject an empty ID in `log show` so it cannot select audit entries with no message ID.
+
 - Process MCP cancellations while a slow stdout pipe holds busy replies. Disconnect when the bounded reply queue fills.
 
 - Preserve a failing doctor exit status when its text or JSON report is piped to a reader that closes early.

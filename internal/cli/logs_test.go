@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -83,5 +84,30 @@ func TestAuditExportCannotOccupyManagedState(t *testing.T) {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("reserved entry: %v", err)
 		}
+	}
+}
+
+func TestLogShowRejectsEmptyID(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
+	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(filepath.Join(opts.dataDir, "audit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = log.Append(audit.Event{EventID: "event", ExchangeID: "group", RequestID: "request", ConversationID: "conversation", Type: "fixture", Text: "fixture text"})
+	if closeErr := log.Close(); err != nil || closeErr != nil {
+		t.Fatal(errors.Join(err, closeErr))
+	}
+	for _, args := range [][]string{{""}, {"--json", ""}} {
+		var out bytes.Buffer
+		if err := runLogShow(args, opts, &out); err == nil || out.Len() != 0 {
+			t.Fatalf("empty ID returned error %v and %d output bytes", err, out.Len())
+		}
+	}
+	if err := runLogShow([]string{"--json", "group"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
 	}
 }
