@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/owneronly"
+	"github.com/openclaw/turnwire/internal/securestore"
 )
 
 const maxLogReadBytes = 16 << 20
@@ -120,24 +120,19 @@ func runLogExport(args []string, opts options, stdout io.Writer) error {
 	if aliases {
 		return errors.New("export path must not name the audit log")
 	}
-	file, err := owneronly.OpenAtNoFollow(parent, name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
+	if err := securestore.CreateStreamAt(parent, name, func(w io.Writer) error {
+		return exportAudit(w, log, signer, deployment.Digest)
+	}); err != nil {
 		return fmt.Errorf("create audit export: %w", err)
 	}
-	complete := false
-	defer func() {
-		_ = file.Close()
-		if !complete {
-			_ = owneronly.UnlinkAt(parent, name)
-		}
-	}()
-	if err := file.Chmod(0o600); err != nil {
-		return err
+	if !opts.quiet {
+		_, err = fmt.Fprintf(stdout, "Exported redacted audit metadata to %s\n", strconv.Quote(output))
 	}
-	if _, err := owneronly.Validate(file, owneronly.RegularFile, "audit export"); err != nil {
-		return err
-	}
-	encoder := json.NewEncoder(file)
+	return err
+}
+
+func exportAudit(writer io.Writer, log *audit.Log, signer *identity.Signer, deploymentDigest string) error {
+	encoder := json.NewEncoder(writer)
 	if err := log.Scan(func(entry audit.Entry) error {
 		return encoder.Encode(exportEntry{
 			Kind: "entry", Sequence: entry.Seq, EventID: entry.EventID, ExchangeID: entry.ExchangeID,
@@ -153,27 +148,11 @@ func runLogExport(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	checkpoint, err := signer.Checkpoint(sequence, head, deployment.Digest, time.Now())
+	checkpoint, err := signer.Checkpoint(sequence, head, deploymentDigest, time.Now())
 	if err != nil {
 		return err
 	}
-	if err := encoder.Encode(exportCheckpoint{Kind: "checkpoint", Checkpoint: checkpoint}); err != nil {
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	if err := parent.Sync(); err != nil {
-		return err
-	}
-	complete = true
-	if !opts.quiet {
-		_, err = fmt.Fprintf(stdout, "Exported redacted audit metadata to %s\n", strconv.Quote(output))
-	}
-	return err
+	return encoder.Encode(exportCheckpoint{Kind: "checkpoint", Checkpoint: checkpoint})
 }
 
 func exportDetails(details map[string]string) map[string]string {

@@ -3,6 +3,7 @@ package securestore
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -99,5 +100,41 @@ func TestExistingCreateReestablishesDirectoryDurability(t *testing.T) {
 	}
 	if data, err := retry.Read("record"); err != nil || !bytes.Equal(data, value) {
 		t.Fatalf("stored value %q, %v", data, err)
+	}
+}
+
+func TestStreamPublicationRequiresCompleteProducer(t *testing.T) {
+	dir := t.TempDir()
+	parent, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	path := filepath.Join(dir, "export.jsonl")
+	fault := errors.New("interrupted export")
+	write := func(w io.Writer) error {
+		if _, err := io.WriteString(w, "entry\n"); err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("visible during production: %v", err)
+		}
+		return fault
+	}
+	if err := CreateStreamAt(parent, "export.jsonl", write); !errors.Is(err, fault) {
+		t.Fatalf("producer error: %v", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("failed export left files: %v, %v", entries, err)
+	}
+	complete := func(w io.Writer) error { _, err := io.WriteString(w, "entry\ncheckpoint\n"); return err }
+	if err := CreateStreamAt(parent, "export.jsonl", complete); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateStreamAt(parent, "export.jsonl", func(w io.Writer) error { _, err := io.WriteString(w, "new"); return err }); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("replaced published export: %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "entry\ncheckpoint\n" {
+		t.Fatalf("published %q, %v", data, err)
 	}
 }

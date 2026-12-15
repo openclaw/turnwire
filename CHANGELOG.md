@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish a redacted audit export only after its signed checkpoint and all entries have been written. Interrupted exports can reuse their intended filename.
+
 - Keep redacted audit exports out of managed state directories and sign them with the identity bound to the opened log.
 
 - Report guard HTTP failures as soon as their status arrives, even when the error response body stalls.

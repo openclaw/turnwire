@@ -119,6 +119,11 @@ func (s *Store) publish(name string, data []byte, publish func(*os.File, string,
 	if len(data) == 0 || len(data) > maxFileBytes {
 		return errors.New("secure store value has an invalid size")
 	}
+	return s.stage(name, func(w io.Writer) error { return writeAll(w, data) }, publish)
+}
+
+// stage publishes only after the producer finishes and the staged inode is synced.
+func (s *Store) stage(name string, write func(io.Writer) error, publish func(*os.File, string, string) error) error {
 	var temporaryName string
 	var temporary *os.File
 	for attempt := 0; attempt < 100; attempt++ {
@@ -153,7 +158,7 @@ func (s *Store) publish(name string, data []byte, publish func(*os.File, string,
 	if _, err := owneronly.Validate(temporary, owneronly.RegularFile, "secure stored value"); err != nil {
 		return err
 	}
-	if err := writeAll(temporary, data); err != nil {
+	if err := write(temporary); err != nil {
 		return fmt.Errorf("write secure stored value: %w", err)
 	}
 	if err := temporary.Sync(); err != nil {
@@ -185,6 +190,13 @@ func (s *Store) publish(name string, data []byte, publish func(*os.File, string,
 func CreateAt(directory *os.File, name string, data []byte) error {
 	store := Store{directory: directory, syncDirectory: (*os.File).Sync}
 	return store.publish(name, data, owneronly.RenameExclusiveAt)
+}
+
+// CreateStreamAt publishes an owner-only file without buffering the full
+// stream. An interrupted or failed producer cannot expose a partial final file.
+func CreateStreamAt(directory *os.File, name string, write func(io.Writer) error) error {
+	store := Store{directory: directory, syncDirectory: (*os.File).Sync}
+	return store.stage(name, write, owneronly.RenameExclusiveAt)
 }
 
 // Delete durably removes one secure value.
