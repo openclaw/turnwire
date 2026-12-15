@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep initial history and encryption-key creation bound to the directory where init checked for an existing identity.
+
 - Allow indexed reads of already verified historical audit records whose physical line length exactly equals the scanner limit.
 
 - Require an explicit config document to be a JSON object. An empty object still selects defaults.

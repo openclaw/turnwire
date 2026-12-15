@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openclaw/turnwire/internal/owneronly"
 	"github.com/openclaw/turnwire/internal/securestore"
 )
 
@@ -82,20 +83,30 @@ func Open(dir string) (*Log, error) {
 // verified log may be opened above the selected quota for inspection and
 // recovery, but no new entry is admitted until it fits within the quota.
 func OpenWithQuota(dir string, maxBytes int64) (*Log, error) {
-	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), true)
+	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), true, "")
+}
+
+// OpenForEndpointInit may create a journal and key only when the held
+// directory has no established signing identity. The decision and all file
+// opens use the same directory descriptor.
+func OpenForEndpointInit(dir string, maxBytes int64, identityEntry string) (*Log, error) {
+	if identityEntry == "" {
+		return nil, errors.New("identity key entry is required")
+	}
+	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), true, identityEntry)
 }
 
 // OpenExistingWithQuota opens a verified writable history. Operational commands
 // must not recreate a missing replay log or key for an established endpoint.
 func OpenExistingWithQuota(dir string, maxBytes int64) (*Log, error) {
-	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), false)
+	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), false, "")
 }
 
 func openWithIO(dir string, ioOps auditIO) (*Log, error) {
-	return openWithQuotaAndIO(dir, DefaultMaxBytes, ioOps, true)
+	return openWithQuotaAndIO(dir, DefaultMaxBytes, ioOps, true, "")
 }
 
-func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) (*Log, error) {
+func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool, identityEntry string) (*Log, error) {
 	if !secureStorageSupported() {
 		// Fail closed where descriptor-relative, owner-only ACL validation is
 		// unavailable. Windows in particular cannot be secured with os.Chmod.
@@ -118,6 +129,13 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) 
 		}
 	}()
 
+	if identityEntry != "" {
+		established, err := owneronly.EntryExistsAt(directory, identityEntry)
+		if err != nil {
+			return nil, fmt.Errorf("inspect endpoint identity: %w", err)
+		}
+		create = !established
+	}
 	path := filepath.Join(dir, FileName)
 	file, fileCreated, err := openAuditFile(directory, true, create)
 	if err != nil {

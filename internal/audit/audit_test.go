@@ -674,7 +674,7 @@ func TestQuotaRejectsBeforeWriteWithoutPoisoningHandle(t *testing.T) {
 		writeCalls++
 		return writeFile(file, data)
 	}
-	log, err := openWithQuotaAndIO(dir, 1024, ops, true)
+	log, err := openWithQuotaAndIO(dir, 1024, ops, true, "")
 	if err != nil {
 		t.Fatal(err)
 	}

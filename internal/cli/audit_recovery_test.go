@@ -50,3 +50,46 @@ func TestOperationalCommandsPreserveMissingAuditHistory(t *testing.T) {
 		t.Fatalf("checkpoint after restore exit %d", code)
 	}
 }
+
+func TestInitDoesNotReplaceMissingHistoryAfterRevocation(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
+	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := runIdentityRevoke([]string{"--force", "--output", filepath.Join(root, "certificate")}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	history := filepath.Join(opts.dataDir, "audit", audit.FileName)
+	if err := os.Rename(history, filepath.Join(root, "retained-history")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runInit([]string{"--force", "--identity", "fixture"}, opts, io.Discard); err == nil {
+		t.Fatal("init reset the history of a revoked endpoint")
+	}
+	if _, err := os.Stat(history); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing history replaced: %v", err)
+	}
+}
+
+func TestInitPreservesMissingHistoryAndEncryptionKeyForExistingIdentity(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
+	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(opts.dataDir, "audit")
+	for _, name := range []string{audit.FileName, "audit.key"} {
+		if err := os.Rename(filepath.Join(state, name), filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := runInit([]string{"--force", "--identity", "fixture"}, opts, io.Discard); err == nil {
+		t.Fatal("reset existing identity history")
+	}
+	for _, name := range []string{audit.FileName, "audit.key"} {
+		if _, err := os.Stat(filepath.Join(state, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("recreated %s: %v", name, err)
+		}
+	}
+}
