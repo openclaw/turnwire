@@ -233,10 +233,29 @@ func requireEOF(decoder *json.Decoder) error {
 	return errors.New("decode config file: multiple JSON values")
 }
 
+// linuxBaseDir ignores relative XDG values, including when HOME is unavailable.
+func linuxBaseDir(variable, fallback string) string {
+	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
+		return dir
+	}
+	if home := os.Getenv("HOME"); filepath.IsAbs(home) {
+		return filepath.Join(home, fallback)
+	}
+	return ""
+}
+
+func userConfigDir() string {
+	if runtime.GOOS == "linux" {
+		return linuxBaseDir("XDG_CONFIG_HOME", ".config")
+	}
+	dir, _ := os.UserConfigDir()
+	return dir
+}
+
 // DefaultConfigPath returns the per-user JSON configuration path.
 func DefaultConfigPath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
+	dir := userConfigDir()
+	if dir == "" {
 		return ""
 	}
 	return filepath.Join(dir, "turnwire", "config.json")
@@ -253,6 +272,10 @@ func DefaultDataDir() string {
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			return filepath.Join(home, "Library", "Application Support", "turnwire")
 		}
+	case "linux":
+		if dir := linuxBaseDir("XDG_STATE_HOME", ".local/state"); dir != "" {
+			return filepath.Join(dir, "turnwire")
+		}
 	default:
 		if dir := os.Getenv("XDG_STATE_HOME"); dir != "" {
 			return filepath.Join(dir, "turnwire")
@@ -262,8 +285,8 @@ func DefaultDataDir() string {
 		}
 	}
 
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
+	dir := userConfigDir()
+	if dir == "" {
 		return ""
 	}
 	return filepath.Join(dir, "turnwire")

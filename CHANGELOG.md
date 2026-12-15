@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ignore relative XDG configuration and state directory overrides on Linux so initialization uses the user's normal home directories.
+
 - Preserve the existing audit history when a mailbox fails to reopen. The startup attestation is recorded after mailbox recovery succeeds.
 
 - Check the macOS deployment target of every architecture in a universal binary.

@@ -10,6 +10,8 @@ Default locations:
 - Linux config: `${XDG_CONFIG_HOME:-~/.config}/turnwire/config.json`
 - Linux state: `${XDG_STATE_HOME:-~/.local/state}/turnwire/`
 
+Linux ignores relative values of `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
+
 Global `--config PATH` and `--data-dir PATH` overrides precede the command.
 `init` applies defaults only when a flag is omitted: explicit
 `--api-key-env=''`, `--prompt-cache-retention=''`, and `--allow-remote=false`
