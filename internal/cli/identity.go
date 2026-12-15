@@ -1,12 +1,10 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -16,6 +14,7 @@ import (
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/owneronly"
+	"github.com/openclaw/turnwire/internal/securestore"
 )
 
 func runIdentity(args []string, opts options, stdout io.Writer) error {
@@ -222,36 +221,9 @@ func writeLifecycleCertificate(path string, value any) error {
 	}
 	defer parent.Close()
 	name := filepath.Base(absolute)
-	file, err := owneronly.OpenAtNoFollow(parent, name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return fmt.Errorf("create identity certificate: %w", err)
+	if err := securestore.CreateAt(parent, name, encoded); err != nil {
+		return fmt.Errorf("publish identity certificate: %w", err)
 	}
-	complete := false
-	defer func() {
-		_ = file.Close()
-		if !complete {
-			_ = owneronly.UnlinkAt(parent, name)
-		}
-	}()
-	if err := file.Chmod(0o600); err != nil {
-		return err
-	}
-	if _, err := owneronly.Validate(file, owneronly.RegularFile, "identity certificate"); err != nil {
-		return err
-	}
-	if _, err := io.Copy(file, bytes.NewReader(encoded)); err != nil {
-		return fmt.Errorf("write identity certificate: %w", err)
-	}
-	if err := file.Sync(); err != nil {
-		return fmt.Errorf("sync identity certificate: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("close identity certificate: %w", err)
-	}
-	if err := parent.Sync(); err != nil {
-		return fmt.Errorf("sync identity certificate directory: %w", err)
-	}
-	complete = true
 	return nil
 }
 

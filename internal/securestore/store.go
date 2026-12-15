@@ -82,6 +82,10 @@ func (s *Store) write(name string, data []byte, publish func(*os.File, string, s
 	if err := validateName(name); err != nil {
 		return err
 	}
+	return s.publish(name, data, publish)
+}
+
+func (s *Store) publish(name string, data []byte, publish func(*os.File, string, string) error) error {
 	if len(data) == 0 || len(data) > maxFileBytes {
 		return errors.New("secure store value has an invalid size")
 	}
@@ -144,6 +148,13 @@ func (s *Store) write(name string, data []byte, publish func(*os.File, string, s
 		return fmt.Errorf("sync secure store directory: %w", err)
 	}
 	return publishErr
+}
+
+// CreateAt publishes a complete owner-only file in a caller-validated
+// directory. The borrowed descriptor stays open and the final name must be new.
+func CreateAt(directory *os.File, name string, data []byte) error {
+	store := Store{directory: directory, syncDirectory: (*os.File).Sync}
+	return store.publish(name, data, owneronly.RenameExclusiveAt)
 }
 
 // Delete durably removes one secure value.
