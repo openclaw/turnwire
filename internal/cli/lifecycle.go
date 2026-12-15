@@ -171,7 +171,7 @@ func requireExternalOutput(store *securestore.Store, parent *os.File) error {
 	if inState {
 		return errors.New("certificate output must be outside the state directory")
 	}
-	approvals, err := approval.OpenState(store)
+	approvals, err := approval.OpenState(store, false)
 	if err == nil {
 		defer approvals.Close()
 		inApprovals, err := approvals.AliasesDirectory(parent)

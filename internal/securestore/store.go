@@ -54,20 +54,46 @@ func OpenDirectory(dir *os.File) (*Store, error) {
 	return &Store{directory: held, syncDirectory: (*os.File).Sync}, nil
 }
 
-// OpenChild opens an existing owner-only child of the held store.
-func (s *Store) OpenChild(name string) (*Store, error) {
+// OpenChild opens an owner-only child of the held directory, optionally creating it.
+func (s *Store) OpenChild(name string, create bool) (*Store, error) {
 	if s == nil || s.directory == nil {
 		return nil, errors.New("secure store directory is not open")
 	}
 	child, err := owneronly.OpenDirectoryAtNoFollow(s.directory, name)
+	created := false
+	if create && errors.Is(err, os.ErrNotExist) {
+		mkdirErr := owneronly.MkdirAt(s.directory, name, 0o700)
+		if mkdirErr != nil && !errors.Is(mkdirErr, os.ErrExist) {
+			return nil, mkdirErr
+		}
+		created = mkdirErr == nil
+		child, err = owneronly.OpenDirectoryAtNoFollow(s.directory, name)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if _, err := owneronly.Validate(child, owneronly.Directory, name); err != nil {
+	fail := func(err error) (*Store, error) {
 		_ = child.Close()
 		return nil, err
 	}
-	return &Store{directory: child, syncDirectory: (*os.File).Sync}, nil
+	if created {
+		if err := child.Chmod(0o700); err != nil {
+			return fail(err)
+		}
+	}
+	if _, err := owneronly.Validate(child, owneronly.Directory, name); err != nil {
+		return fail(err)
+	}
+	// A previous creator may have been interrupted between mkdir and sync.
+	if create {
+		if err := s.syncDirectory(child); err != nil {
+			return fail(err)
+		}
+		if err := s.syncDirectory(s.directory); err != nil {
+			return fail(err)
+		}
+	}
+	return &Store{directory: child, syncDirectory: s.syncDirectory}, nil
 }
 
 // Close releases the held directory descriptor.

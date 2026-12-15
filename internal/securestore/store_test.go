@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -162,5 +163,55 @@ func TestStreamProducerCannotReplaceConcurrentOutput(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "winner" {
 		t.Fatalf("winner=%q, %v", got, err)
+	}
+}
+
+func TestOpenChildRepairsInterruptedPublicationInHeldDirectory(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "state")
+	s, err := Open(path, true, "state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	moved := filepath.Join(root, "moved")
+	if err := os.Rename(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.OpenChild("approvals", false); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing child: %v", err)
+	}
+	syncFailure := errors.New("injected parent sync failure")
+	var order []string
+	s.syncDirectory = func(dir *os.File) error {
+		if dir == s.directory {
+			order = append(order, "parent")
+			if len(order) == 2 {
+				return syncFailure
+			}
+		} else {
+			order = append(order, "child")
+		}
+		return dir.Sync()
+	}
+	if _, err := s.OpenChild("approvals", true); !errors.Is(err, syncFailure) {
+		t.Fatalf("first creation: %v", err)
+	}
+	child, err := s.OpenChild("approvals", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer child.Close()
+	if got := strings.Join(order, ","); got != "child,parent,child,parent" {
+		t.Fatalf("unexpected sync order: %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(moved, "approvals")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(path, "approvals")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replacement child: %v", err)
 	}
 }

@@ -91,7 +91,7 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("initialize identity: %w", err)
 	}
-	approvalStore, err := approval.Open(cfg.AuditDir, true)
+	approvalStore, err := approval.OpenState(store, true)
 	if err != nil {
 		return fmt.Errorf("initialize approvals: %w", err)
 	}

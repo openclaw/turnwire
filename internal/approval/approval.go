@@ -79,8 +79,8 @@ func Open(auditDir string, create bool) (*Store, error) {
 }
 
 // OpenState opens approvals relative to the locked state directory.
-func OpenState(state *securestore.Store) (*Store, error) {
-	store, err := state.OpenChild("approvals")
+func OpenState(state *securestore.Store, create bool) (*Store, error) {
+	store, err := state.OpenChild("approvals", create)
 	if err != nil {
 		return nil, err
 	}
