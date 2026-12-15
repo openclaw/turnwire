@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the body hash and requested message ID before displaying a pending approval.
+
 - Keep concurrent confirmation retries bound to a single audit receipt.
 
 - Reject alternate signature encodings before binding a message ID or issuing its delivery receipt.

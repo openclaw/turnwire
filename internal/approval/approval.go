@@ -29,6 +29,16 @@ type Pending struct {
 	CreatedAt    string `json:"created_at"`
 }
 
+func (p Pending) validateBody() error {
+	if !utf8.ValidString(p.Body) {
+		return errors.New("pending approval body is not valid UTF-8")
+	}
+	if fmt.Sprintf("%x", sha256.Sum256([]byte(p.Body))) != p.BodySHA256 {
+		return errors.New("pending approval body hash does not match")
+	}
+	return nil
+}
+
 // Binding identifies the exact protocol action an operator approved.
 type Binding struct {
 	MessageID   string `json:"message_id"`
@@ -82,6 +92,9 @@ func (s *Store) AliasesDirectory(candidate *os.File) (bool, error) {
 func (s *Store) SavePending(pending Pending) error {
 	if pending.BodyExternal {
 		return errors.New("pending approval body must be inline")
+	}
+	if err := pending.validateBody(); err != nil {
+		return err
 	}
 	data, err := json.Marshal(pending)
 	if err != nil {
@@ -161,24 +174,23 @@ func (s *Store) loadPending(messageID string) (Pending, error) {
 	if err := decodeRecord(data, &pending); err != nil {
 		return Pending{}, fmt.Errorf("decode pending approval: %w", err)
 	}
-	if !pending.BodyExternal {
-		return pending, nil
+	if pending.MessageID != messageID {
+		return Pending{}, errors.New("pending approval message ID does not match requested record")
 	}
-	if pending.Body != "" {
-		return Pending{}, errors.New("pending approval body is ambiguous")
+	if pending.BodyExternal {
+		if pending.Body != "" {
+			return Pending{}, errors.New("pending approval body is ambiguous")
+		}
+		body, err := s.store.Read(messageID + ".body")
+		if err != nil {
+			return Pending{}, fmt.Errorf("read pending approval body: %w", err)
+		}
+		pending.Body = string(body)
+		pending.BodyExternal = false
 	}
-	body, err := s.store.Read(messageID + ".body")
-	if err != nil {
-		return Pending{}, fmt.Errorf("read pending approval body: %w", err)
+	if err := pending.validateBody(); err != nil {
+		return Pending{}, err
 	}
-	if !utf8.Valid(body) {
-		return Pending{}, errors.New("pending approval body is not valid UTF-8")
-	}
-	if fmt.Sprintf("%x", sha256.Sum256(body)) != pending.BodySHA256 {
-		return Pending{}, errors.New("pending approval body hash does not match")
-	}
-	pending.Body = string(body)
-	pending.BodyExternal = false
 	return pending, nil
 }
 

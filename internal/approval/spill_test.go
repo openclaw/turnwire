@@ -42,6 +42,7 @@ func TestSavePendingSpillsBodyThatExceedsStoreAfterEscaping(t *testing.T) {
 	}
 	conflict := pending
 	conflict.Body = body + "<>"
+	conflict.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(conflict.Body)))
 	if err := store.SavePending(conflict); err == nil {
 		t.Fatal("conflicting spilled body was accepted")
 	}
@@ -53,6 +54,7 @@ func TestSavePendingSpillsBodyThatExceedsStoreAfterEscaping(t *testing.T) {
 	inline := pending
 	inline.MessageID = "message-2"
 	inline.Body = strings.Repeat("a", 400_000)
+	inline.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(inline.Body)))
 	if err := store.SavePending(inline); err != nil {
 		t.Fatal(err)
 	}

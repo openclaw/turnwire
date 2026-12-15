@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -74,7 +75,8 @@ func TestForcedInitCannotOverwriteManagedState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := approval.Pending{MessageID: "message-1", Direction: "outbound", Source: "work", Destination: "personal", Body: "review me", BodySHA256: "abc", ReasonCode: "review", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	pending := approval.Pending{MessageID: "message-1", Direction: "outbound", Source: "work", Destination: "personal", Body: "review me", ReasonCode: "review", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	pending.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(pending.Body)))
 	if err := store.SavePending(pending); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +160,8 @@ func TestApproveAbortsWhenPendingMessageCannotBeDisplayed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := approval.Pending{MessageID: "message-1", Direction: "outbound", Source: "work", Destination: "personal", Body: "exact review text", BodySHA256: "abc", ReasonCode: "review", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	pending := approval.Pending{MessageID: "message-1", Direction: "outbound", Source: "work", Destination: "personal", Body: "exact review text", ReasonCode: "review", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	pending.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(pending.Body)))
 	if err := store.SavePending(pending); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +198,8 @@ func TestApproveEscapesTerminalControlSequences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := approval.Pending{MessageID: "message-1", Direction: "inbound", Source: "personal", Destination: "work", Body: "safe\x1b[2Jforged prompt", BodySHA256: "abc", ReasonCode: "review", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	pending := approval.Pending{MessageID: "message-1", Direction: "inbound", Source: "personal", Destination: "work", Body: "safe\x1b[2Jforged prompt", ReasonCode: "review", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	pending.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(pending.Body)))
 	if err := store.SavePending(pending); err != nil {
 		t.Fatal(err)
 	}

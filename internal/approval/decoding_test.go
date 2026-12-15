@@ -1,6 +1,8 @@
 package approval
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,7 +41,8 @@ func TestAllApprovalReadersRejectMalformedRecords(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = store.Close() })
-				pending := Pending{MessageID: "message", Direction: "outbound", Source: "work", Destination: "personal", Body: "Synthetic note.", BodySHA256: "fixture-hash", ReasonCode: "ambiguous", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+				pending := Pending{MessageID: "message", Direction: "outbound", Source: "work", Destination: "personal", Body: "Synthetic note.", ReasonCode: "ambiguous", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+				pending.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(pending.Body)))
 				if err := store.SavePending(pending); err != nil {
 					t.Fatal(err)
 				}

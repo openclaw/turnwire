@@ -1,6 +1,8 @@
 package approval
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -11,7 +13,8 @@ func TestApprovalBindsExactMessageHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	pending := Pending{MessageID: "message-1", Direction: "outbound", Source: "work", Destination: "personal", Body: "hello", BodySHA256: "abc", ReasonCode: "ambiguous", CreatedAt: "2026-01-01T00:00:00Z"}
+	pending := Pending{MessageID: "message-1", Direction: "outbound", Source: "work", Destination: "personal", Body: "hello", ReasonCode: "ambiguous", CreatedAt: "2026-01-01T00:00:00Z"}
+	pending.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(pending.Body)))
 	if err := store.SavePending(pending); err != nil {
 		t.Fatal(err)
 	}
