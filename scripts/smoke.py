@@ -74,7 +74,7 @@ class Endpoint:
                 'jsonrpc': '2.0', 'method': 'notifications/initialized',
             }) + '\n')
             self.process.stdin.flush()
-    def rpc(self, method, params):
+    def frame(self, method, params):
         self.sequence += 1
         if self.protocol == '2026-07-28':
             params = dict(params, _meta={
@@ -82,7 +82,9 @@ class Endpoint:
                 'io.modelcontextprotocol/clientInfo': {'name': 'turnwire-smoke', 'version': '1'},
                 'io.modelcontextprotocol/clientCapabilities': {},
             })
-        self.process.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': self.sequence, 'method': method, 'params': params}) + '\n')
+        return json.dumps({'jsonrpc': '2.0', 'id': self.sequence, 'method': method, 'params': params})
+    def rpc(self, method, params):
+        self.process.stdin.write(self.frame(method, params) + '\n')
         self.process.stdin.flush()
         while True:
             ready, _, _ = select.select([self.process.stdout], [], [], 30)
@@ -100,13 +102,26 @@ class Endpoint:
         assert not result.get('isError'), result
         assert result.get('content', []) == [], result
         return result['structuredContent']
-    def stop(self):
+    def reject_duplicate(self, name, arguments, field):
+        before = self.tool('audit_checkpoint', {})
+        frame = self.frame('tools/call', {'name': name, 'arguments': arguments})
+        key = json.dumps(field) + ':'
+        assert frame.count(key) == 1
+        self.process.stdin.write(frame.replace(key, key + '"other",' + key) + '\n')
+        self.process.stdin.flush()
+        ready, _, _ = select.select([self.process.stdout], [], [], 30)
+        assert ready and self.process.stdout.readline() == '', 'ambiguous transfer reached dispatch'
+        self.stop(expected_code=1)
+        after = json.loads(self.cli('log', 'verify', '--json'))
+        assert (before['sequence'], before['audit_head']) == (after['entries'], after['audit_head'])
+        self.start()
+    def stop(self, expected_code=0):
         if self.process is None:
             return
         self.process.stdin.close()
         try:
             code = self.process.wait(timeout=15)
-            assert code == 0, self.process.stderr.read()
+            assert code == expected_code, self.process.stderr.read()
         finally:
             if self.process.poll() is None:
                 self.process.kill()
@@ -135,8 +150,10 @@ for protocol in ('2025-11-25', '2026-07-28'):
                 send_args = {'destination': 'personal', 'text': 'Meeting moved to 10:30.', 'request_id': 'smoke-message'}
                 sent = work.tool('send_message', send_args)
                 assert sent['status'] == 'released'
+                personal.reject_duplicate('receive_message', {'envelope': sent['envelope']}, 'destination')
                 received = personal.tool('receive_message', {'envelope': sent['envelope']})
                 assert received['status'] == 'accepted'
+                work.reject_duplicate('confirm_delivery', {'acknowledgement': received['acknowledgement']}, 'source')
                 confirmed = work.tool('confirm_delivery', {'acknowledgement': received['acknowledgement']})
                 assert confirmed['status'] == 'confirmed'
                 inbox = personal.tool('list_messages', {})
