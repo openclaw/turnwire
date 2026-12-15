@@ -255,6 +255,42 @@ func TestRunIgnoresBrokenPipeFromFormattedOutput(t *testing.T) {
 	}
 }
 
+func TestDoctorExitWithClosedOutput(t *testing.T) {
+	root := t.TempDir()
+	prefix := []string{"--config", filepath.Join(root, "config.json"), "--data-dir", filepath.Join(root, "state")}
+	run := func(stdout io.Writer, command ...string) (int, string) {
+		t.Helper()
+		var stderr bytes.Buffer
+		code := Run(context.Background(), append(prefix, command...), strings.NewReader(""), stdout, &stderr)
+		return code, stderr.String()
+	}
+	if code, message := run(io.Discard, "init", "--identity", "local", "--api-key-env="); code != 0 {
+		t.Fatalf("init: %d %s", code, message)
+	}
+	for _, healthy := range []bool{false, true} {
+		if healthy {
+			peer, _, err := ed25519.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code, message := run(io.Discard, "peer", "add", "peer", base64.RawStdEncoding.EncodeToString(peer)); code != 0 {
+				t.Fatalf("peer add: %d %s", code, message)
+			}
+		}
+		for _, args := range [][]string{{"doctor"}, {"doctor", "--json"}} {
+			want := 1
+			if healthy {
+				want = 0
+			}
+			for _, out := range []io.Writer{io.Discard, errWriter{io.ErrClosedPipe}} {
+				if code, message := run(out, args...); code != want {
+					t.Errorf("healthy=%v %v output %T: exit %d, want %d (%s)", healthy, args, out, code, want, message)
+				}
+			}
+		}
+	}
+}
+
 func TestWriteOutputPropagatesOtherErrors(t *testing.T) {
 	t.Parallel()
 	want := errors.New("disk full")

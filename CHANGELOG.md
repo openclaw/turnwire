@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve a failing doctor exit status when its text or JSON report is piped to a reader that closes early.
+
 - Abort local approval if the review display or confirmation prompt cannot be written, including when the output pipe closes.
 
 - Preserve all 64 bits of signed audit sequences and inbox cursors in MCP tool arguments and structured results, including values above 2^53.

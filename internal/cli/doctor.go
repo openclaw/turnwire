@@ -81,19 +81,25 @@ func runDoctor(ctx context.Context, args []string, opts options, stdout io.Write
 			add("guard_probe", guardErr, "structured verdict received")
 		}
 	}
+	writeErr := report.write(stdout, asJSON)
+	if !report.OK {
+		problem := errors.New("doctor found configuration problems")
+		if writeErr != nil {
+			return &commandError{code: 1, err: errors.Join(problem, writeErr)}
+		}
+		return reportedError(problem)
+	}
+	return writeErr
+}
+
+func (report doctorReport) write(stdout io.Writer, asJSON bool) error {
 	if asJSON {
-		if err := writeJSONOutput(stdout, report); err != nil {
+		return writeJSONOutput(stdout, report)
+	}
+	for _, check := range report.Checks {
+		if _, err := fmt.Fprintf(stdout, "%-14s %-4s %s\n", check.Name, strings.ToUpper(check.Status), check.Message); err != nil {
 			return err
 		}
-	} else {
-		for _, check := range report.Checks {
-			if _, err := fmt.Fprintf(stdout, "%-14s %-4s %s\n", check.Name, strings.ToUpper(check.Status), check.Message); err != nil {
-				return err
-			}
-		}
-	}
-	if !report.OK {
-		return reportedError(errors.New("doctor found configuration problems"))
 	}
 	return nil
 }
