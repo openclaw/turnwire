@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/mailbox"
 )
 
@@ -60,5 +64,61 @@ func TestExactToolSequenceNumbers(t *testing.T) {
 			t.Fatal("invalid cursor reached the mailbox")
 		default:
 		}
+	}
+}
+
+type signedCheckpointChannel struct {
+	stubChannel
+	checkpoint identity.Checkpoint
+}
+
+func (s *signedCheckpointChannel) Checkpoint() (identity.Checkpoint, error) { return s.checkpoint, nil }
+
+func TestStdioPreservesSignedCheckpointSequence(t *testing.T) {
+	signer, err := identity.LoadOrCreate(filepath.Join(t.TempDir(), "identity"), "fixture", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.Repeat("f", 64)
+	cert, err := signer.Checkpoint(math.MaxUint64, hash, hash, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel := &signedCheckpointChannel{checkpoint: cert}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	inputReader, input := io.Pipe()
+	output, outputWriter := io.Pipe()
+	testBudget := testBudgetState(t)
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, channel, "test", inputReader, outputWriter, testBudget, 4096, 1, 60, time.Second)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = input.Close()
+		_ = output.Close()
+		_ = inputReader.Close()
+		_ = outputWriter.Close()
+		<-done
+	})
+	raw := `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"audit_checkpoint","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`
+	if _, err := io.WriteString(input, raw+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	var reply struct {
+		ID     int `json:"id"`
+		Result struct {
+			Certificate identity.Checkpoint `json:"structuredContent"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(output).Decode(&reply); err != nil {
+		t.Fatal(err)
+	}
+	got := reply.Result.Certificate
+	if reply.ID != 7 || got != cert {
+		t.Fatalf("checkpoint changed in transit: sequence %d", got.Sequence)
+	}
+	if err := identity.VerifyCheckpoint(got); err != nil {
+		t.Fatal(err)
 	}
 }
