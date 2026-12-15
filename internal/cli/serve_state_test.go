@@ -12,7 +12,7 @@ import (
 )
 
 func TestServeKeepsBudgetsWithTheLockedHistory(t *testing.T) {
-	for _, name := range []string{"service-requests", "guard-calls"} {
+	for _, name := range []string{"service-requests", "guard-calls", "mcp-frames"} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}

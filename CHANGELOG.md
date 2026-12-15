@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep mailbox request and guard-call budgets with the locked endpoint history if its state pathname moves during startup.
+- Keep mailbox request, guard-call and MCP frame budgets with the locked endpoint history if its state pathname moves during startup.
 
 - Require the complete interactive approval answer to fit the prompt limit so an overlong answer cannot be approved from its prefix.
 

@@ -112,7 +112,7 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 	if opts.verbose {
 		fmt.Fprintln(stderr, "turnwire: serving signed mailbox MCP over stdio")
 	}
-	serveErr := mcpserver.Run(ctx, service, buildinfo.Current().Version, stdin, stdout, auditDir, cfg.Limits.MaxMessageBytes, cfg.Limits.MaxConcurrent, cfg.Limits.MaxRequestsPerMinute)
+	serveErr := mcpserver.Run(ctx, service, buildinfo.Current().Version, stdin, stdout, log.OpenState, cfg.Limits.MaxMessageBytes, cfg.Limits.MaxConcurrent, cfg.Limits.MaxRequestsPerMinute)
 	if serveErr != nil {
 		if ctx.Err() != nil {
 			return nil

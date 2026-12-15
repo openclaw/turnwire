@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/openclaw/turnwire/internal/securestore"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -109,7 +110,7 @@ func TestRunBoundsStuckShutdown(t *testing.T) {
 	channel := &stuckShutdownChannel{release: make(chan struct{})}
 	defer close(channel.release)
 	started := time.Now()
-	err := run(context.Background(), channel, "test", bytes.NewReader(nil), io.Discard, filepath.Join(t.TempDir(), "state"), 1024, 1, 60, 25*time.Millisecond)
+	err := run(context.Background(), channel, "test", bytes.NewReader(nil), io.Discard, testBudgetState(t), 1024, 1, 60, 25*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Run error = %v, want shutdown deadline", err)
 	}
@@ -179,4 +180,10 @@ func TestPublicToolErrorRedactsRateLimitDetails(t *testing.T) {
 	if got, want := err.Error(), "rate_limited: relay request budget exhausted"; got != want {
 		t.Fatalf("publicToolError = %q, want %q", got, want)
 	}
+}
+
+func testBudgetState(t *testing.T) func() (*securestore.Store, error) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "state")
+	return func() (*securestore.Store, error) { return securestore.Open(dir, true, "budget directory") }
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/openclaw/turnwire/internal/budget"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/mailbox"
+	"github.com/openclaw/turnwire/internal/securestore"
 )
 
 const (
@@ -166,11 +167,11 @@ func publicToolError(err error) error {
 // validated before the MCP SDK decodes them. If t also implements Shutdown,
 // Run starts that shutdown as soon as transport teardown is observed and waits
 // for both the MCP session and relay workers before returning.
-func Run(ctx context.Context, channel Channel, version string, stdin io.Reader, stdout io.Writer, budgetDir string, maxInputBytes, maxConcurrent, maxRequestsPerMinute int) error {
-	return run(ctx, channel, version, stdin, stdout, budgetDir, maxInputBytes, maxConcurrent, maxRequestsPerMinute, shutdownTimeout)
+func Run(ctx context.Context, channel Channel, version string, stdin io.Reader, stdout io.Writer, openState func() (*securestore.Store, error), maxInputBytes, maxConcurrent, maxRequestsPerMinute int) error {
+	return run(ctx, channel, version, stdin, stdout, openState, maxInputBytes, maxConcurrent, maxRequestsPerMinute, shutdownTimeout)
 }
 
-func run(ctx context.Context, channel Channel, version string, stdin io.Reader, stdout io.Writer, budgetDir string, maxInputBytes, maxConcurrent, maxRequestsPerMinute int, shutdownTimeout time.Duration) (resultErr error) {
+func run(ctx context.Context, channel Channel, version string, stdin io.Reader, stdout io.Writer, openState func() (*securestore.Store, error), maxInputBytes, maxConcurrent, maxRequestsPerMinute int, shutdownTimeout time.Duration) (resultErr error) {
 	var shutdown *boundedShutdown
 	if lifecycle, ok := channel.(shutdowner); ok {
 		shutdown = newBoundedShutdown(ctx, lifecycle, shutdownTimeout)
@@ -194,7 +195,7 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 	if maxRequestsPerMinute <= 0 {
 		return errors.New("MCP request budget must be positive")
 	}
-	requestBudget, err := budget.Open(budgetDir, "mcp-frames", maxRequestsPerMinute, time.Minute)
+	requestBudget, err := budget.OpenFrom(openState, "mcp-frames", maxRequestsPerMinute, time.Minute)
 	if err != nil {
 		return fmt.Errorf("open MCP request budget: %w", err)
 	}
