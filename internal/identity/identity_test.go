@@ -128,3 +128,24 @@ func TestRotationRejectsAnotherEncodingOfThePinnedKey(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadRejectsInconsistentPrivateKey(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "identity")
+	if _, err := LoadOrCreate(dir, "work", true); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, keyFileName)
+	key, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key[len(key)-1] ^= 1
+	if err := os.WriteFile(path, key, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, create := range []bool{false, true} {
+		if _, err := LoadOrCreate(dir, "work", create); err == nil {
+			t.Errorf("loaded inconsistent private key (create=%v)", create)
+		}
+	}
+}

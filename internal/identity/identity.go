@@ -57,7 +57,10 @@ func newSigner(name string, key []byte) (*Signer, error) {
 	if len(key) != ed25519.PrivateKeySize {
 		return nil, errors.New("identity key has an invalid size")
 	}
-	privateKey := append(ed25519.PrivateKey(nil), key...)
+	privateKey := ed25519.NewKeyFromSeed(key[:ed25519.SeedSize])
+	if !privateKey.Equal(ed25519.PrivateKey(key)) {
+		return nil, errors.New("identity key does not match its public half")
+	}
 	return &Signer{name: name, privateKey: privateKey}, nil
 }
 
