@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 
 	"github.com/openclaw/turnwire/internal/buildinfo"
@@ -41,11 +40,7 @@ type peer struct {
 // Measure hashes the running executable, complete validated config, policy,
 // pinned peer set, identity, and build metadata.
 func Measure(cfg config.Config, publicKey string) (Record, error) {
-	executable, err := os.Executable()
-	if err != nil {
-		return Record{}, fmt.Errorf("locate executable: %w", err)
-	}
-	file, err := os.Open(executable)
+	file, err := openRunningImage()
 	if err != nil {
 		return Record{}, fmt.Errorf("open executable: %w", err)
 	}

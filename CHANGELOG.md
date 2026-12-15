@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bind deployment measurements to the running executable so replacing its pathname cannot attest the replacement binary for the old process.
+
 - Reject an invalid guard destination port during configuration, before a request can consume a guard-call allowance.
 
 - Serialize endpoint initializers and keep initial history and key creation bound to the held directory. A creator cannot replace a missing key after another writer has populated the journal.
