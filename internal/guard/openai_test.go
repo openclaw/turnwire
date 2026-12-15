@@ -205,3 +205,36 @@ func TestClassificationMappingCannotProduceContradictoryVerdict(t *testing.T) {
 		}
 	}
 }
+
+type responseTransport func(*http.Request) (*http.Response, error)
+
+func (f responseTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type unreadErrorBody struct {
+	reads, closes int
+}
+
+func (b *unreadErrorBody) Read([]byte) (int, error) {
+	b.reads++
+	return 0, context.DeadlineExceeded
+}
+
+func (b *unreadErrorBody) Close() error {
+	b.closes++
+	return nil
+}
+
+func TestGuardHTTPStatusPrecedesBodyRead(t *testing.T) {
+	body := &unreadErrorBody{}
+	client := &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Body: body}, nil
+	})}
+	g, err := NewHTTP(HTTPConfig{Endpoint: "https://guard.example/v1/responses", Model: "fixture", Client: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := g.Evaluate(context.Background(), Input{})
+	if err == nil || err.Error() != "guard returned HTTP 429" || result.Decision != "" || body.reads != 0 || body.closes != 1 {
+		t.Fatalf("result=%v err=%v reads=%d closes=%d", result, err, body.reads, body.closes)
+	}
+}

@@ -168,6 +168,9 @@ func (g *HTTP) Evaluate(ctx context.Context, input Input) (Evaluation, error) {
 		return Evaluation{}, fmt.Errorf("call guard: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return Evaluation{}, fmt.Errorf("guard returned HTTP %d", resp.StatusCode)
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return Evaluation{}, fmt.Errorf("read guard response: %w", err)
@@ -175,9 +178,7 @@ func (g *HTTP) Evaluate(ctx context.Context, input Input) (Evaluation, error) {
 	if len(raw) > maxResponseBytes {
 		return Evaluation{}, errors.New("guard response is too large")
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return Evaluation{}, fmt.Errorf("guard returned HTTP %d", resp.StatusCode)
-	}
+
 	if err := strictjson.ValidateText(raw); err != nil {
 		return Evaluation{}, errors.New("guard returned invalid JSON")
 	}
