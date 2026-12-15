@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"math"
+	"math/big"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,5 +89,33 @@ func TestMetadataNormalizationPreservesToolArguments(t *testing.T) {
 	if !bytes.Equal(msg.Params.Arguments, []byte(args)) || msg.Params.Meta.Quoted != raw ||
 		len(msg.Params.Meta.Nested) != 1 || msg.Params.Meta.Nested[0] != 1 {
 		t.Fatal("tool arguments, quoted metadata, or numeric metadata changed unexpectedly")
+	}
+}
+
+func TestLongMetadataDecimalsPreserveBinary64(t *testing.T) {
+	// Halfway from MaxFloat64 to infinity. Test the tie and either side.
+	cutoff := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 1024), new(big.Int).Lsh(big.NewInt(1), 970))
+	mantissas := []string{"0", "1", "2", "5", "9007199254740993", "17976931348623157", "17976931348623159",
+		new(big.Int).Sub(cutoff, big.NewInt(1)).String(), cutoff.String(), new(big.Int).Add(cutoff, big.NewInt(1)).String()}
+	padding := strings.Repeat("0", 1100)
+	for _, digits := range mantissas {
+		for _, sign := range []string{"", "-"} {
+			for _, exponent := range []int{-360, -325, -324, -323, -20, 0, 20, 291, 292, 308, 309} {
+				short := sign + digits + "e" + strconv.Itoa(exponent)
+				want, wantErr := strconv.ParseFloat(short, 64)
+				spellings := []string{
+					sign + "0." + padding + digits + "e" + strconv.Itoa(exponent+len(padding)+len(digits)),
+				}
+				if digits != "0" { // JSON disallows leading zeroes in an integer.
+					spellings = append(spellings, sign+digits+padding+"e"+strconv.Itoa(exponent-len(padding)))
+				}
+				for _, long := range spellings {
+					got, err := strconv.ParseFloat(scientificNotation(long), 64)
+					if math.Float64bits(got) != math.Float64bits(want) || errors.Is(err, strconv.ErrRange) != errors.Is(wantErr, strconv.ErrRange) {
+						t.Fatalf("long spelling of %s parsed as %g (%v); want %g (%v)", short, got, err, want, wantErr)
+					}
+				}
+			}
+		}
 	}
 }
