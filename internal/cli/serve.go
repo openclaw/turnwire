@@ -25,7 +25,7 @@ func runServe(ctx context.Context, args []string, opts options, stdin io.Reader,
 	return runServeWithGuard(ctx, args, opts, stdin, stdout, stderr, func(cfg guard.HTTPConfig) (guard.Evaluator, error) { return guard.NewHTTP(cfg) })
 }
 
-func runServeWithGuard(ctx context.Context, args []string, opts options, stdin io.Reader, stdout, stderr io.Writer, newGuard func(guard.HTTPConfig) (guard.Evaluator, error)) error {
+func runServeWithGuard(ctx context.Context, args []string, opts options, stdin io.Reader, stdout, stderr io.Writer, newGuard func(guard.HTTPConfig) (guard.Evaluator, error)) (resultErr error) {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	rest, help, err := parseFlags(flags, args, stdout, serveHelp)
 	if err != nil || help {
@@ -90,6 +90,13 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 	peers := make(map[string]string, len(cfg.Identity.Peers))
 	for _, peer := range cfg.Identity.Peers {
 		peers[peer.Name] = peer.PublicKey
+	}
+	stdout, releaseOutput, err := prepareServeOutput(ctx, stdout)
+	if err != nil {
+		return fmt.Errorf("prepare MCP output: %w", err)
+	}
+	if releaseOutput != nil {
+		defer func() { resultErr = errors.Join(resultErr, releaseOutput()) }()
 	}
 	service, err := mailbox.New(mailbox.Options{
 		Audit: log, Signer: signer, Peers: peers, Guard: modelGuard, Approvals: approvalStore,

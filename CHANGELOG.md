@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Interrupt a blocked MCP response on process cancellation when a client stops reading its stdout pipe.
+
 - Publish a newly created configuration only after its full contents reach disk. A failed initial create can be retried without replacing an incomplete file.
 
 - Serialize peer edits and configuration replacements in the same configuration directory. Retry a contending writer after the active command finishes.
