@@ -336,6 +336,31 @@ func TestGuardFailureFailsClosedWithoutRelease(t *testing.T) {
 	}
 }
 
+func TestShutdownClosesBudgetsAfterCallerStopsWaiting(t *testing.T) {
+	service := newEndpoint(t, "work", nil, &fakeGuard{}).service
+	release, _, err := service.claim("pending", "binding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err = service.Shutdown(ctx)
+	release()
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Shutdown = %v, want canceled", err)
+	}
+	select {
+	case <-service.drained:
+	case <-time.After(time.Second):
+		t.Fatal("shutdown did not finish after releasing the worker")
+	}
+	for _, counter := range service.budgetClosers {
+		if ok, err := counter.Take(time.Now()); ok || err == nil || err.Error() != "budget is closed" {
+			t.Errorf("Take after drain = (%t, %v), want closed budget", ok, err)
+		}
+	}
+}
+
 func TestShutdownCancelsGuardAndDrainsBeforeReturn(t *testing.T) {
 	evaluator := &blockingGuard{started: make(chan struct{})}
 	endpoint := newEndpoint(t, "work", map[string]string{"personal": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, evaluator)

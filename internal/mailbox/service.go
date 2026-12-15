@@ -86,6 +86,7 @@ type Service struct {
 	workers       sync.WaitGroup
 	shutdownOnce  sync.Once
 	drained       chan struct{}
+	shutdownErr   error // published when drained closes
 }
 
 type limiter interface {
@@ -170,17 +171,19 @@ func (s *Service) Shutdown(ctx context.Context) error {
 		s.closing = true
 		s.mu.Unlock()
 		s.lifecycleCancel()
-		go func() { s.workers.Wait(); close(s.drained) }()
+		go func() {
+			s.workers.Wait()
+			for _, counter := range s.budgetClosers {
+				s.shutdownErr = errors.Join(s.shutdownErr, counter.Close())
+			}
+			close(s.drained)
+		}()
 	})
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-s.drained:
-		var closeErr error
-		for _, counter := range s.budgetClosers {
-			closeErr = errors.Join(closeErr, counter.Close())
-		}
-		return closeErr
+		return s.shutdownErr
 	}
 }
 

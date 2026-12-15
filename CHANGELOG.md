@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Close mailbox budget stores when the last worker exits, even if the caller stopped waiting for shutdown.
+
 - Clarify how to check an identity rotation or revocation after writing its status fails.
 
 - Reject oversized pending review metadata before storing its body so a later valid review can reuse the message ID.
