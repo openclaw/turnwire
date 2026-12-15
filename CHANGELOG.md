@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject an invalid guard destination port during configuration, before a request can consume a guard-call allowance.
+
 - Serialize endpoint initializers and keep initial history and key creation bound to the held directory. A creator cannot replace a missing key after another writer has populated the journal.
 
 - Allow indexed reads of already verified historical audit records whose physical line length exactly equals the scanner limit.

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -381,6 +382,12 @@ func validateEndpoint(endpoint string, allowRemote bool) error {
 		return errors.New("config.guard.endpoint must use HTTP or HTTPS")
 	}
 
+	if port := u.Port(); port != "" {
+		value, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || value == 0 {
+			return errors.New("config.guard.endpoint port must be between 1 and 65535")
+		}
+	}
 	loopback := isLiteralLoopback(u.Hostname())
 	if u.Scheme == "http" && !loopback {
 		return errors.New("config.guard.endpoint permits HTTP only for loopback hosts")

@@ -218,3 +218,22 @@ func TestLoadRequiresAnObjectForExplicitConfiguration(t *testing.T) {
 		t.Fatalf("empty object overlay: %v", err)
 	}
 }
+
+func TestGuardEndpointRequiresUsableExplicitPort(t *testing.T) {
+	for _, host := range []string{"127.0.0.1", "[::1]"} {
+		for _, port := range []string{"0", "65536", "1000000000000000000000"} {
+			cfg := Default()
+			cfg.Guard.Endpoint = "http://" + host + ":" + port + "/v1/responses"
+			if err := cfg.Validate(); err == nil {
+				t.Errorf("accepted unusable port %q on %s", port, host)
+			}
+		}
+		for _, port := range []string{"", ":", ":1", ":65535"} {
+			cfg := Default()
+			cfg.Guard.Endpoint = "http://" + host + port + "/v1/responses"
+			if err := cfg.Validate(); err != nil {
+				t.Errorf("valid endpoint %q: %v", cfg.Guard.Endpoint, err)
+			}
+		}
+	}
+}
