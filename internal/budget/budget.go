@@ -72,20 +72,20 @@ func (c *Counter) Take(now time.Time) (bool, error) {
 		return false, errors.New("budget is closed")
 	}
 	now = now.UTC()
-	if c.state.WindowStartedAt == "" {
-		c.state.WindowStartedAt = now.Format(time.RFC3339Nano)
+	next := c.state
+	if next.WindowStartedAt == "" {
+		next.WindowStartedAt = now.Format(time.RFC3339Nano)
 	}
-	started, err := time.Parse(time.RFC3339Nano, c.state.WindowStartedAt)
+	started, err := time.Parse(time.RFC3339Nano, next.WindowStartedAt)
 	if err != nil {
 		return false, err
 	}
 	if !now.Before(started) && now.Sub(started) >= c.window {
-		c.state = state{WindowStartedAt: now.Format(time.RFC3339Nano)}
+		next = state{WindowStartedAt: now.Format(time.RFC3339Nano)}
 	}
-	if c.state.Used >= c.limit {
+	if next.Used >= c.limit {
 		return false, nil
 	}
-	next := c.state
 	next.Used++
 	encoded, err := json.Marshal(next)
 	if err != nil {

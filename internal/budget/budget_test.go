@@ -1,6 +1,7 @@
 package budget
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -36,5 +37,35 @@ func TestCounterPersistsAcrossRestartAndClockRollback(t *testing.T) {
 	allowed, err = second.Take(now.Add(time.Hour))
 	if err != nil || !allowed {
 		t.Fatalf("new-window take = %v, %v", allowed, err)
+	}
+}
+
+func TestFailedRolloverDoesNotRefundPreviousWindow(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	c, err := Open(dir, "test", 1, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	now := time.Unix(3600, 0)
+	if ok, err := c.Take(now); !ok || err != nil {
+		t.Fatalf("initial take: %v, %v", ok, err)
+	}
+	// Simulate a filesystem that refuses the atomic replacement. The
+	// exhausted counter file remains intact throughout the failed attempt.
+	name := c.name
+	c.name = "unreplaceable"
+	if err := os.Mkdir(filepath.Join(dir, c.name), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := c.Take(now.Add(time.Hour)); ok || err == nil {
+		t.Fatalf("failed write: %v, %v", ok, err)
+	}
+	c.name = name
+	if ok, err := c.Take(now); ok || err != nil {
+		t.Fatalf("rollback after failed rollover: %v, %v", ok, err)
+	}
+	if ok, err := c.Take(now.Add(time.Hour)); !ok || err != nil {
+		t.Fatalf("retry rollover: %v, %v", ok, err)
 	}
 }
