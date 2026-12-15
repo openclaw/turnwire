@@ -77,13 +77,13 @@ func idFields(data []byte, cancellationParams bool) (id, method, params wireFiel
 		name, _ := key.(string)
 		var slot *wireField
 		switch {
-		case cancellationParams && strings.EqualFold(name, "requestId"):
+		case cancellationParams && name == "requestId":
 			slot = &id
-		case !cancellationParams && strings.EqualFold(name, "id"):
+		case !cancellationParams && name == "id":
 			slot = &id
-		case !cancellationParams && strings.EqualFold(name, "method"):
+		case !cancellationParams && name == "method":
 			slot = &method
-		case !cancellationParams && strings.EqualFold(name, "params"):
+		case !cancellationParams && name == "params":
 			slot = &params
 		}
 		if slot != nil {
