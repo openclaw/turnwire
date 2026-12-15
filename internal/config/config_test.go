@@ -206,18 +206,18 @@ func TestLoadRejectsNULInAuditDir(t *testing.T) {
 func TestWritePreservesConfigOnInvalidAuditDir(t *testing.T) {
 	dir := testutil.PrivateTempDir(t)
 	path := filepath.Join(dir, "config.json")
-	cfg := Default()
-	cfg.AuditDir = dir
-	if err := Write(path, cfg, false); err != nil {
+	const original = "{\"identity\":{\"name\":\"work\"}}\n"
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg.AuditDir += "\x00archive"
-	if err := Write(path, cfg, true); err == nil {
-		t.Fatal("replaced the configuration with an invalid audit directory")
+	cfg := Default()
+	cfg.AuditDir = dir + "\x00archive"
+	if err := Write(path, cfg, true); err == nil || !strings.Contains(err.Error(), "audit_dir") {
+		t.Fatalf("expected invalid audit directory error, got %v", err)
 	}
-	loaded, err := Load(path)
-	if err != nil || loaded.AuditDir != dir {
-		t.Fatalf("original configuration unavailable after failed replacement: %v", err)
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != original {
+		t.Fatalf("original configuration changed after failed replacement: %q, %v", got, err)
 	}
 }
 
