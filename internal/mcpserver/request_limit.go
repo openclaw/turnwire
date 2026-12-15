@@ -286,6 +286,9 @@ func (s *requestLimitedStream) finishResponses(count int) {
 }
 
 func (s *requestLimitedStream) writeUntrackedFrame(frame []byte) (int, error) {
+	if len(frame) > s.maxOutputBytes {
+		return 0, errOutputTooLarge
+	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if s.isStopped() {

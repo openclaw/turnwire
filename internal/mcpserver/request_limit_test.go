@@ -801,3 +801,27 @@ func assertBusyOutput(t *testing.T, frame []byte, wantID jsonrpc.ID) {
 		t.Fatalf("busy error = %#v", wireError)
 	}
 }
+
+func TestOverloadResponseHonorsOutputLimit(t *testing.T) {
+	id := mustID(t, strings.Repeat("\u2028", 20))
+	expected, err := encodeBusyResponse(busyResponse(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := callFrame(t, "active", "tools/call") + callFrame(t, id.Raw(), "tools/call")
+	for _, limit := range []int{len(expected) - 1, len(expected)} {
+		output := &lockedWriteCloser{}
+		stream := newStaticLimitedStream(input, output, 1)
+		stream.maxOutputBytes = limit
+		t.Cleanup(func() { _ = stream.Close() })
+		mustReadOneMessage(t, stream)
+		_, err := stream.Read(make([]byte, 1))
+		if limit < len(expected) {
+			if !errors.Is(err, errOutputTooLarge) || output.String() != "" {
+				t.Fatalf("over-cap busy response: %d bytes, %v", len(output.String()), err)
+			}
+		} else if !errors.Is(err, io.EOF) || output.String() != string(expected) {
+			t.Fatalf("exact-cap busy response: %d bytes, %v", len(output.String()), err)
+		}
+	}
+}
