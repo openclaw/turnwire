@@ -50,13 +50,9 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 		return fmt.Errorf("start service: %w", err)
 	}
 	defer log.Close()
-	signer, err := identity.LoadOrCreate(auditDir, cfg.Identity.Name, false)
+	signer, approvalStore, err := openServiceState(log, cfg.Identity.Name)
 	if err != nil {
-		return fmt.Errorf("load identity: %w", err)
-	}
-	approvalStore, err := approval.Open(auditDir, true)
-	if err != nil {
-		return fmt.Errorf("open approvals: %w", err)
+		return err
 	}
 	defer approvalStore.Close()
 	timeout, _ := time.ParseDuration(cfg.Limits.Timeout)
@@ -120,6 +116,23 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 		return errors.New("MCP transport failed")
 	}
 	return nil
+}
+
+func openServiceState(log *audit.Log, name string) (*identity.Signer, *approval.Store, error) {
+	state, err := log.OpenState()
+	if err != nil {
+		return nil, nil, fmt.Errorf("open endpoint state: %w", err)
+	}
+	defer state.Close()
+	signer, err := identity.LoadState(state, name, false)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load identity: %w", err)
+	}
+	approvals, err := approval.OpenState(state, true)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open approvals: %w", err)
+	}
+	return signer, approvals, nil
 }
 
 func terminalReader(reader io.Reader) bool {

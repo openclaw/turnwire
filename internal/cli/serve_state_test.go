@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/guard"
+	"github.com/openclaw/turnwire/internal/identity"
 )
 
 func TestServeKeepsBudgetsWithTheLockedHistory(t *testing.T) {
@@ -38,5 +39,46 @@ func TestServeKeepsBudgetsWithTheLockedHistory(t *testing.T) {
 				t.Fatalf("service read a budget from the replacement endpoint: %v", err)
 			}
 		})
+	}
+}
+
+func TestServiceStateFollowsTheLockedDirectory(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
+	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	cfg, dir, log, err := openIdentityOperation(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	original, err := identity.LoadOrCreate(dir, cfg.Identity.Name, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(root, "moved")
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := identity.LoadOrCreate(dir, cfg.Identity.Name, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, approvals, err := openServiceState(log, cfg.Identity.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.Close()
+	if signer.PublicKey() != original.PublicKey() || signer.PublicKey() == replacement.PublicKey() {
+		t.Fatal("replacement signer selected")
+	}
+	parent, err := os.Open(filepath.Join(moved, "approvals"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	if held, err := approvals.AliasesDirectory(parent); err != nil || !held {
+		t.Fatalf("opened wrong approvals directory: %v", err)
 	}
 }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Initialize approvals alongside the locked endpoint identity even if the configured directory moves.
+- Initialize approvals and load the service signing key and approvals from the locked endpoint directory even if its configured pathname moves.
 
 - Keep mailbox request, guard-call and MCP frame budgets with the locked endpoint history if its state pathname moves during startup.
 
