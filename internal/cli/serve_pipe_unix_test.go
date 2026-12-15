@@ -12,7 +12,17 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestCancelFullProcessOutputPipe(t *testing.T) {
+func TestFullProcessOutputPipe(t *testing.T) {
+	for _, cancelFirst := range []bool{true, false} {
+		name := "release during write"
+		if cancelFirst {
+			name = "cancel before release"
+		}
+		t.Run(name, func(t *testing.T) { exerciseFullPipe(t, cancelFirst) })
+	}
+}
+
+func exerciseFullPipe(t *testing.T, cancelFirst bool) {
 	fds := make([]int, 2)
 	if err := unix.Pipe(fds); err != nil {
 		t.Fatal(err)
@@ -47,20 +57,31 @@ func TestCancelFullProcessOutputPipe(t *testing.T) {
 		}
 	}
 	done := make(chan error, 1)
-	go func() { _, err := out.Write([]byte("response\n")); done <- err }()
-	cancel()
+	started := make(chan struct{})
+	go func() { close(started); _, err := out.Write([]byte("response\n")); done <- err }()
+	<-started
+	if cancelFirst {
+		cancel()
+	} else {
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+		released = true
+	}
 	select {
 	case err := <-done:
-		if !errors.Is(err, os.ErrDeadlineExceeded) {
+		if cancelFirst && !errors.Is(err, os.ErrDeadlineExceeded) || !cancelFirst && !errors.Is(err, os.ErrClosed) {
 			t.Fatalf("write after cancellation: %v", err)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("output remained blocked after cancellation")
 	}
-	if err := release(); err != nil {
-		t.Fatal(err)
+	if !released {
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+		released = true
 	}
-	released = true
 	flags, err := unix.FcntlInt(uintptr(fds[1]), unix.F_GETFL, 0)
 	if err != nil || flags&unix.O_NONBLOCK != 0 {
 		t.Fatalf("original output flags=%d, err=%v", flags, err)

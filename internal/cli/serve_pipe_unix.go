@@ -60,11 +60,17 @@ func interruptiblePipeOutput(ctx context.Context, pipe *os.File) (io.Writer, fun
 	}
 	file := os.NewFile(uintptr(fd), pipe.Name())
 	release := func() error {
-		var restoreErr error
-		if blocking {
-			restoreErr = unix.SetNonblock(fd, false)
+		// Close wakes any remaining transport write while the descriptor
+		// is still nonblocking. Restore flags using the borrowed handle.
+		closeErr := file.Close()
+		if !blocking {
+			return closeErr
 		}
-		return errors.Join(restoreErr, file.Close())
+		var restoreErr error
+		controlErr := raw.Control(func(original uintptr) {
+			restoreErr = unix.SetNonblock(int(original), false)
+		})
+		return errors.Join(closeErr, controlErr, restoreErr)
 	}
 	if err := file.SetWriteDeadline(time.Time{}); err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("prepare stdout pipe deadline: %w", err), release())
