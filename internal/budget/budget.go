@@ -102,21 +102,27 @@ func (c *Counter) Take(now time.Time) (bool, error) {
 	}
 	now = now.UTC()
 	next := c.state
+	if next.WindowStartedAt != "" {
+		started, err := time.Parse(time.RFC3339Nano, next.WindowStartedAt)
+		if err != nil {
+			return false, err
+		}
+		// A visible rename may survive an unsuccessful directory sync. After
+		// reopening such a rollover, its new allowance must never fund a call
+		// timestamped in the previous (possibly exhausted) window.
+		if next.RolledOver && now.Before(started) {
+			return false, nil
+		}
+		if now.Sub(started) >= c.window {
+			next = state{RolledOver: true}
+		}
+	}
 	if next.WindowStartedAt == "" {
-		next.WindowStartedAt = now.Format(time.RFC3339Nano)
-	}
-	started, err := time.Parse(time.RFC3339Nano, next.WindowStartedAt)
-	if err != nil {
-		return false, err
-	}
-	// A visible rename may survive an unsuccessful directory sync. After
-	// reopening such a rollover, its new allowance must never fund a call
-	// timestamped in the previous (possibly exhausted) window.
-	if next.RolledOver && now.Before(started) {
-		return false, nil
-	}
-	if now.Sub(started) >= c.window {
-		next = state{WindowStartedAt: now.Format(time.RFC3339Nano), RolledOver: true}
+		stamp, err := now.MarshalText()
+		if err != nil {
+			return false, err
+		}
+		next.WindowStartedAt = string(stamp)
 	}
 	if next.Used >= c.limit {
 		return false, nil

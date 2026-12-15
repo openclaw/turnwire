@@ -44,6 +44,38 @@ func TestCounterPersistsAcrossRestartAndClockRollback(t *testing.T) {
 	}
 }
 
+func TestUnrepresentableRolloverKeepsCounterReadable(t *testing.T) {
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
+	open := func() *Counter {
+		t.Helper()
+		c, err := Open(dir, "test", 1, time.Nanosecond)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	c := open()
+	start := time.Unix(0, 0)
+	if ok, err := c.Take(start); !ok || err != nil {
+		t.Fatalf("initial take = %v, %v", ok, err)
+	}
+	future := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	if ok, err := c.Take(future); ok || err == nil {
+		t.Fatalf("unrepresentable rollover = %v, %v", ok, err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c = open()
+	if ok, err := c.Take(start); ok || err != nil {
+		t.Fatalf("original debit after reopen = %v, %v", ok, err)
+	}
+	if ok, err := c.Take(future.Add(-time.Nanosecond)); !ok || err != nil {
+		t.Fatalf("last representable rollover = %v, %v", ok, err)
+	}
+}
+
 func TestFailedRolloverDoesNotRefundPreviousWindow(t *testing.T) {
 	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	c, err := Open(dir, "test", 1, time.Hour)
