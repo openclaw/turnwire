@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -63,7 +64,15 @@ func runPeerRotate(args []string, opts options, stdout io.Writer) error {
 		return err
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(io.LimitReader(file, 64<<10))
+	const maxRotationBytes = 64 << 10
+	data, err := io.ReadAll(io.LimitReader(file, maxRotationBytes+1))
+	if err != nil {
+		return fmt.Errorf("read identity rotation: %w", err)
+	}
+	if len(data) > maxRotationBytes {
+		return errors.New("identity rotation exceeds 64 KiB")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var rotation identity.Rotation
 	if err := decoder.Decode(&rotation); err != nil {
