@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/openclaw/turnwire/internal/securestore"
-	"github.com/openclaw/turnwire/internal/testutil"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -18,6 +16,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/mailbox"
+	"github.com/openclaw/turnwire/internal/securestore"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 type stubChannel struct {

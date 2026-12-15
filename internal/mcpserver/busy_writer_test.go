@@ -117,6 +117,7 @@ func TestFailedBusyReplyCancelsSessionWithOpenInput(t *testing.T) {
 	openState := testBudgetState(t)
 	go func() {
 		// Some borrowed inputs cannot be interrupted by closing the transport.
+		defer input.Close() // Unblock the test writer if setup fails before the first read.
 		done <- Run(context.Background(), channel, "test", struct{ io.Reader }{input}, interruptibleShortWriter{}, openState, 1024, 1, 60)
 	}()
 	for id := 1; id <= 7; id++ {

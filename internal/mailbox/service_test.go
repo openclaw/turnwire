@@ -11,12 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openclaw/turnwire/internal/testutil"
-
 	"github.com/openclaw/turnwire/internal/approval"
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/guard"
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 type fakeGuard struct {
