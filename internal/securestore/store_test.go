@@ -70,3 +70,34 @@ func TestCompetingImmutableCreatesHaveOneWinner(t *testing.T) {
 		t.Fatalf("published value differs from winner: %v", err)
 	}
 }
+
+func TestExistingCreateReestablishesDirectoryDurability(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	open := func() *Store {
+		s, err := Open(dir, true, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	writer, retry := open(), open()
+	fault := errors.New("directory sync failed")
+	fail := func(*os.File) error { return fault }
+	writer.syncDirectory = fail
+	value := []byte("approved")
+	if err := writer.Create("record", value); !errors.Is(err, fault) {
+		t.Fatalf("first create: %v", err)
+	}
+	retry.syncDirectory = fail
+	if err := retry.Create("record", value); !errors.Is(err, fault) || errors.Is(err, os.ErrExist) {
+		t.Fatalf("uncertain replay: %v", err)
+	}
+	retry.syncDirectory = (*os.File).Sync
+	if err := retry.Create("record", value); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("durable replay: %v", err)
+	}
+	if data, err := retry.Read("record"); err != nil || !bytes.Equal(data, value) {
+		t.Fatalf("stored value %q, %v", data, err)
+	}
+}

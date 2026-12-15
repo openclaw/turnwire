@@ -22,7 +22,8 @@ func Fits(data []byte) bool {
 
 // Store holds a validated directory descriptor for no-follow file operations.
 type Store struct {
-	directory *os.File
+	directory     *os.File
+	syncDirectory func(*os.File) error
 }
 
 // Open opens or creates an owner-only directory.
@@ -36,7 +37,7 @@ func Open(path string, create bool, label string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{directory: directory}, nil
+	return &Store{directory: directory, syncDirectory: (*os.File).Sync}, nil
 }
 
 // Close releases the held directory descriptor.
@@ -127,14 +128,22 @@ func (s *Store) write(name string, data []byte, publish func(*os.File, string, s
 	if err := temporary.Close(); err != nil {
 		return fmt.Errorf("close secure stored value: %w", err)
 	}
-	if err := publish(s.directory, temporaryName, name); err != nil {
-		return fmt.Errorf("publish secure stored value: %w", err)
+	publishErr := publish(s.directory, temporaryName, name)
+	if publishErr != nil {
+		if !errors.Is(publishErr, os.ErrExist) {
+			return fmt.Errorf("publish secure stored value: %w", publishErr)
+		}
+		if err := owneronly.UnlinkAt(s.directory, temporaryName); err != nil {
+			return fmt.Errorf("remove unpublished temporary value: %w", err)
+		}
 	}
 	cleanup = false
-	if err := s.directory.Sync(); err != nil {
+	// An existing value may have been renamed by a writer whose directory
+	// sync failed. Establish durability before the caller accepts a replay.
+	if err := s.syncDirectory(s.directory); err != nil {
 		return fmt.Errorf("sync secure store directory: %w", err)
 	}
-	return nil
+	return publishErr
 }
 
 // Delete durably removes one secure value.
