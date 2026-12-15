@@ -69,23 +69,33 @@ type wireField struct{ start, end int }
 
 func (f wireField) value(data []byte) []byte { return data[f.start:f.end] }
 
-// Preserve the original bytes outside the two possible ID fields. In
-// particular the transport must not re-encode arguments to a tool call.
-func idFields(data []byte, cancellationParams bool) (id, method, params wireField, err error) {
+// visitWireFields reports the original byte spans for a single JSON object.
+func visitWireFields(data []byte, visit func(string, wireField) error) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if first, err := decoder.Token(); err != nil || first != json.Delim('{') {
-		return id, method, params, nil
+		return nil
 	}
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
-			return id, method, params, err
+			return err
 		}
 		var value json.RawMessage
 		if err := decoder.Decode(&value); err != nil {
-			return id, method, params, err
+			return err
 		}
+		end := int(decoder.InputOffset())
 		name, _ := key.(string)
+		if err := visit(name, wireField{end - len(value), end}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Preserve bytes outside the normalized IDs, including the arguments to a tool.
+func idFields(data []byte, cancellationParams bool) (id, method, params wireField, err error) {
+	err = visitWireFields(data, func(name string, value wireField) error {
 		var slot *wireField
 		switch {
 		case cancellationParams && name == "requestId":
@@ -99,13 +109,13 @@ func idFields(data []byte, cancellationParams bool) (id, method, params wireFiel
 		}
 		if slot != nil {
 			if slot.end != 0 {
-				return id, method, params, errors.New("ambiguous MCP frame member")
+				return errors.New("ambiguous MCP frame member")
 			}
-			end := int(decoder.InputOffset())
-			*slot = wireField{end - len(value), end}
+			*slot = value
 		}
-	}
-	return id, method, params, nil
+		return nil
+	})
+	return id, method, params, err
 }
 
 func rewriteIntegerID(data []byte, id wireField) ([]byte, error) {
