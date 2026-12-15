@@ -80,10 +80,7 @@ func writeConfigAt(parent *os.File, name string, contents []byte, force bool, gu
 		return fmt.Errorf("create config file: %w", os.ErrExist)
 	}
 
-	if !force {
-		return createConfigAt(parent, name, contents)
-	}
-	return replaceConfigAt(parent, name, contents)
+	return publishConfigAt(parent, name, contents, force)
 }
 
 func configEntryExists(parent *os.File, name string) (bool, error) {
@@ -105,37 +102,7 @@ func configEntryExists(parent *os.File, name string) (bool, error) {
 	return true, nil
 }
 
-func createConfigAt(parent *os.File, name string, contents []byte) error {
-	file, err := owneronly.OpenAtNoFollow(
-		parent,
-		name,
-		os.O_CREATE|os.O_EXCL|os.O_WRONLY,
-		0o600,
-	)
-	if err != nil {
-		return fmt.Errorf("create config file: %w", err)
-	}
-	cleanup := true
-	defer func() {
-		_ = file.Close()
-		if cleanup {
-			_ = owneronly.UnlinkAt(parent, name)
-		}
-	}()
-	if err := prepareAndWriteConfig(file, contents); err != nil {
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("close config file: %w", err)
-	}
-	if err := parent.Sync(); err != nil {
-		return fmt.Errorf("sync config directory: %w", err)
-	}
-	cleanup = false
-	return nil
-}
-
-func replaceConfigAt(parent *os.File, name string, contents []byte) error {
+func publishConfigAt(parent *os.File, name string, contents []byte, replace bool) error {
 	temporary, temporaryName, err := createTemporaryConfig(parent)
 	if err != nil {
 		return err
@@ -157,8 +124,12 @@ func replaceConfigAt(parent *os.File, name string, contents []byte) error {
 	if err := temporary.Close(); err != nil {
 		return fmt.Errorf("close temporary config file: %w", err)
 	}
-	if err := owneronly.RenameAt(parent, temporaryName, name); err != nil {
-		return fmt.Errorf("replace config file: %w", err)
+	rename := owneronly.RenameExclusiveAt
+	if replace {
+		rename = owneronly.RenameAt
+	}
+	if err := rename(parent, temporaryName, name); err != nil {
+		return fmt.Errorf("publish config file: %w", err)
 	}
 	cleanup = false
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish a newly created configuration only after its full contents reach disk. A failed initial create can be retried without replacing an incomplete file.
+
 - Serialize peer edits and configuration replacements in the same configuration directory. Retry a contending writer after the active command finishes.
 
 - Detect a stored Ed25519 identity whose public half disagrees with its seed before serving or reporting a healthy signer.
