@@ -90,11 +90,11 @@ func TestExistingCreateReestablishesDirectoryDurability(t *testing.T) {
 	fail := func(*os.File) error { return fault }
 	writer.syncDirectory = fail
 	value := []byte("approved")
-	if err := writer.Create("record", value); !errors.Is(err, fault) {
+	if err := writer.Create("record", value); !errors.Is(err, fault) || !errors.Is(err, ErrPublishedNotSynced) {
 		t.Fatalf("first create: %v", err)
 	}
 	retry.syncDirectory = fail
-	if err := retry.Create("record", value); !errors.Is(err, fault) || errors.Is(err, os.ErrExist) {
+	if err := retry.Create("record", value); !errors.Is(err, fault) || errors.Is(err, os.ErrExist) || errors.Is(err, ErrPublishedNotSynced) {
 		t.Fatalf("uncertain replay: %v", err)
 	}
 	retry.syncDirectory = (*os.File).Sync
