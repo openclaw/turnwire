@@ -9,10 +9,11 @@ import (
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestLogVerifyReportsSignedCheckpointHead(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "state")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)
@@ -51,7 +52,7 @@ func TestLogVerifyReportsSignedCheckpointHead(t *testing.T) {
 }
 
 func TestCheckpointSignsWithTheLockedDirectoryIdentity(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)

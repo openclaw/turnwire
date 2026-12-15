@@ -12,10 +12,11 @@ import (
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/securestore"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestPeerRotationReadsOneUnambiguousBoundedCertificate(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.PrivateTempDir(t)
 	store, err := securestore.Open(filepath.Join(dir, "keys"), true, "test keys")
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +51,7 @@ func TestPeerRotationReadsOneUnambiguousBoundedCertificate(t *testing.T) {
 		{"single case variant", bytes.Replace(data, []byte(`"identity":`), []byte(`"Identity":`), 1), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
+			root := testutil.PrivateTempDir(t)
 			opts := options{configPath: filepath.Join(root, "config.json")}
 			cfg := config.Default()
 			cfg.Identity.Peers = []config.PeerConfig{{Name: s.Name(), PublicKey: s.PublicKey()}}

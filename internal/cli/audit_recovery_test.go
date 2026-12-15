@@ -10,10 +10,11 @@ import (
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/audit"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestOperationalCommandsPreserveMissingAuditHistory(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	dir := filepath.Join(root, "state")
 	flags := []string{"--config", filepath.Join(root, "config", "config.json"), "--data-dir", dir}
 	run := func(args ...string) int {
@@ -52,7 +53,7 @@ func TestOperationalCommandsPreserveMissingAuditHistory(t *testing.T) {
 }
 
 func TestInitDoesNotReplaceMissingHistoryAfterRevocation(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)
@@ -73,7 +74,7 @@ func TestInitDoesNotReplaceMissingHistoryAfterRevocation(t *testing.T) {
 }
 
 func TestInitPreservesMissingHistoryAndEncryptionKeyForExistingIdentity(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)

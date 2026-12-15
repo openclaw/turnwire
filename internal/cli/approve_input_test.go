@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/openclaw/turnwire/internal/approval"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestApprovalRequiresCompleteAffirmativeLine(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
 	if err := runInit([]string{"--identity", "a"}, opts, io.Discard); err != nil {
 		t.Fatal(err)

@@ -12,12 +12,13 @@ import (
 	"time"
 
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
 	for _, op := range []string{"rotate", "revoke"} {
 		t.Run(op, func(t *testing.T) {
-			root := t.TempDir()
+			root := testutil.PrivateTempDir(t)
 			opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
 			if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
 				t.Fatal(err)
@@ -127,7 +128,7 @@ func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
 }
 
 func TestPendingRevocationSurvivesStateDirectoryMove(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
 	if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
 		t.Fatal(err)
@@ -186,7 +187,7 @@ func TestPendingRevocationSurvivesStateDirectoryMove(t *testing.T) {
 }
 
 func TestRotateRefusesReservedDirectoryBeforeReplacingKey(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
 	if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
 		t.Fatal(err)

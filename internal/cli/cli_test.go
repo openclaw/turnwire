@@ -20,10 +20,11 @@ import (
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestInitCreatesIdentityAndPeerAdd(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	configPath := filepath.Join(root, "config", "config.json")
 	dataDir := filepath.Join(root, "state")
 	args := []string{"--config", configPath, "--data-dir", dataDir, "init", "--identity", "work", "--model", "gpt-5.5-2026-04-23"}
@@ -59,7 +60,7 @@ func TestInitCreatesIdentityAndPeerAdd(t *testing.T) {
 }
 
 func TestForcedInitCannotOverwriteManagedState(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	configPath := filepath.Join(root, "config.json")
 	dataDir := filepath.Join(root, "state")
 	var stdout, stderr bytes.Buffer
@@ -113,7 +114,7 @@ func TestForcedInitCannotOverwriteManagedState(t *testing.T) {
 }
 
 func TestVerifyWritableAuditDirRejectsExhaustedQuota(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := audit.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +149,7 @@ type failingWriter struct{ err error }
 func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
 
 func TestApproveAbortsWhenPendingMessageCannotBeDisplayed(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	configPath := filepath.Join(root, "config.json")
 	auditDir := filepath.Join(root, "audit")
 	cfg := config.Default()
@@ -186,7 +187,7 @@ func TestApproveAbortsWhenPendingMessageCannotBeDisplayed(t *testing.T) {
 }
 
 func TestApproveEscapesTerminalControlSequences(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	configPath := filepath.Join(root, "config.json")
 	auditDir := filepath.Join(root, "audit")
 	cfg := config.Default()
@@ -218,7 +219,7 @@ func TestApproveEscapesTerminalControlSequences(t *testing.T) {
 }
 
 func TestScanLogEntriesFailsWhenRequestedWindowExceedsBudget(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := audit.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +257,7 @@ func TestRunIgnoresBrokenPipeFromFormattedOutput(t *testing.T) {
 }
 
 func TestDoctorExitWithClosedOutput(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	prefix := []string{"--config", filepath.Join(root, "config.json"), "--data-dir", filepath.Join(root, "state")}
 	run := func(stdout io.Writer, command ...string) (int, string) {
 		t.Helper()
@@ -307,7 +308,7 @@ func (w errWriter) Write([]byte) (int, error) {
 }
 
 func TestLifecycleCertificateKeepsExistingOutput(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "certificate.json")
+	path := filepath.Join(testutil.PrivateTempDir(t), "certificate.json")
 	dst, err := openCertificateOutput(path)
 	if err != nil {
 		t.Fatal(err)

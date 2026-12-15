@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/config"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestInitHonorsExplicitGuardOverrides(t *testing.T) {
@@ -24,7 +25,7 @@ func TestInitHonorsExplicitGuardOverrides(t *testing.T) {
 		{"GPT-5.5 explicit empty retention", []string{"--model=gpt-5.5-2026-04-23", "--prompt-cache-retention="}, "OPENAI_API_KEY", true, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testutil.PrivateTempDir(t)
 			path := filepath.Join(dir, "config.json")
 			args := []string{"--config", path, "--data-dir", filepath.Join(dir, "state"), "init", "--identity=work"}
 			args = append(args, test.flags...)
@@ -48,7 +49,7 @@ func TestInitHonorsExplicitGuardOverrides(t *testing.T) {
 func TestInitRejectsExplicitInvalidSettings(t *testing.T) {
 	for _, flag := range []string{"--endpoint=", "--model=", "--policy=", "--policy-version=", "--deployment-id=", "--allow-remote=false"} {
 		t.Run(flag, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testutil.PrivateTempDir(t)
 			path := filepath.Join(dir, "config.json")
 			args := []string{"--config", path, "--data-dir", filepath.Join(dir, "state"), "init", flag}
 			if code := Run(context.Background(), args, nil, io.Discard, io.Discard); code != 2 {

@@ -11,11 +11,12 @@ import (
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/config"
+	"github.com/openclaw/turnwire/internal/testutil"
 	"golang.org/x/sys/unix"
 )
 
 func TestPeerAddCannotRestoreAConcurrentlyRemovedPin(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
+	path := filepath.Join(testutil.PrivateTempDir(t), "config.json")
 	opts := options{configPath: path}
 	key := strings.Repeat("A", 43)
 	cfg := config.Default()

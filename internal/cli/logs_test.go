@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/audit"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestExportDetailsKeepsReconciliationEvidenceAndDropsExplanations(t *testing.T) {
@@ -35,7 +36,7 @@ func TestExportDetailsKeepsReconciliationEvidenceAndDropsExplanations(t *testing
 }
 
 func TestScanLogMatchesBudgetsDetailsAndFiltersBeforeAccounting(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "audit")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "audit")
 	log, err := audit.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestScanLogMatchesBudgetsDetailsAndFiltersBeforeAccounting(t *testing.T) {
 }
 
 func TestAuditExportCannotOccupyManagedState(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)
@@ -88,7 +89,7 @@ func TestAuditExportCannotOccupyManagedState(t *testing.T) {
 }
 
 func TestLogShowRejectsEmptyID(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)

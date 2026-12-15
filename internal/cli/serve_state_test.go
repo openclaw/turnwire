@@ -10,12 +10,13 @@ import (
 
 	"github.com/openclaw/turnwire/internal/guard"
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestServeKeepsBudgetsWithTheLockedHistory(t *testing.T) {
 	for _, name := range []string{"service-requests", "guard-calls", "mcp-frames"} {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
+			root := testutil.PrivateTempDir(t)
 			opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
 			if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 				t.Fatal(err)
@@ -43,7 +44,7 @@ func TestServeKeepsBudgetsWithTheLockedHistory(t *testing.T) {
 }
 
 func TestServiceStateFollowsTheLockedDirectory(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	opts := options{configPath: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data")}
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)

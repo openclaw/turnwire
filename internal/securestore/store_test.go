@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 func TestFailedPublicationLeavesFinalNameAvailable(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "state"), true, "test")
+	s, err := Open(filepath.Join(testutil.PrivateTempDir(t), "state"), true, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +38,7 @@ func TestFailedPublicationLeavesFinalNameAvailable(t *testing.T) {
 }
 
 func TestCompetingImmutableCreatesHaveOneWinner(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "state"), true, "test")
+	s, err := Open(filepath.Join(testutil.PrivateTempDir(t), "state"), true, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestCompetingImmutableCreatesHaveOneWinner(t *testing.T) {
 }
 
 func TestExistingCreateReestablishesDirectoryDurability(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
+	dir := filepath.Join(testutil.PrivateTempDir(t), "state")
 	open := func() *Store {
 		s, err := Open(dir, true, "test")
 		if err != nil {
@@ -105,7 +107,7 @@ func TestExistingCreateReestablishesDirectoryDurability(t *testing.T) {
 }
 
 func TestStreamPublicationRequiresCompleteProducer(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.PrivateTempDir(t)
 	parent, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +146,7 @@ func TestStreamPublicationRequiresCompleteProducer(t *testing.T) {
 }
 
 func TestStreamProducerCannotReplaceConcurrentOutput(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.PrivateTempDir(t)
 	parent, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +169,7 @@ func TestStreamProducerCannotReplaceConcurrentOutput(t *testing.T) {
 }
 
 func TestOpenChildRepairsInterruptedPublicationInHeldDirectory(t *testing.T) {
-	root := t.TempDir()
+	root := testutil.PrivateTempDir(t)
 	path := filepath.Join(root, "state")
 	s, err := Open(path, true, "state")
 	if err != nil {

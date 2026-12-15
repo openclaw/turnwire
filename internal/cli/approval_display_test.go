@@ -11,6 +11,7 @@ import (
 
 	"github.com/openclaw/turnwire/internal/approval"
 	"github.com/openclaw/turnwire/internal/config"
+	"github.com/openclaw/turnwire/internal/testutil"
 )
 
 type approvalPipe struct {
@@ -35,7 +36,7 @@ func TestClosedPipeAbortsApprovalBeforeGrant(t *testing.T) {
 		{"display", 0, true}, {"prompt", 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
+			root := testutil.PrivateTempDir(t)
 			cfg := config.Default()
 			cfg.AuditDir = filepath.Join(root, "state")
 			path := filepath.Join(root, "config.json")
