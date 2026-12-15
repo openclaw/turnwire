@@ -162,3 +162,19 @@ func TestWriteLoadPreservesExplicitGuardSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadRejectsConflictingConfigFields(t *testing.T) {
+	for _, input := range []string{
+		`{"identity":{"name":"work","name":"personal"}}`,
+		`{"guard":{"allow_remote":false,"ALLOW_REMOTE":true}}`,
+		`{"identity":{"name":"work"},"\u0069dentity":{"name":"personal"}}`,
+	} {
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path); err == nil {
+			t.Errorf("conflicting configuration accepted: %q", input)
+		}
+	}
+}

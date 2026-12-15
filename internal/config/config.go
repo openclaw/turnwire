@@ -18,6 +18,7 @@ import (
 
 	"github.com/openclaw/turnwire/internal/identifier"
 	"github.com/openclaw/turnwire/internal/identity"
+	"github.com/openclaw/turnwire/internal/strictjson"
 
 	"github.com/openclaw/turnwire/internal/audit"
 )
@@ -127,12 +128,20 @@ func loadOpened(f *os.File, err error, allowMissing bool) (Config, error) {
 	}
 
 	decoder := json.NewDecoder(f)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&cfg); err != nil {
+	var document json.RawMessage
+	if err := decoder.Decode(&document); err != nil {
 		return Config{}, fmt.Errorf("decode config file: %w", err)
 	}
 	if err := requireEOF(decoder); err != nil {
 		return Config{}, err
+	}
+	if err := strictjson.ValidateUniqueKeys(document); err != nil {
+		return Config{}, fmt.Errorf("decode config file: %w", err)
+	}
+	fields := json.NewDecoder(bytes.NewReader(document))
+	fields.DisallowUnknownFields()
+	if err := fields.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("decode config file: %w", err)
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
