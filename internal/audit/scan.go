@@ -245,6 +245,9 @@ func scanAndVerify(file *os.File, aead cipher.AEAD, visit func(Entry, EntryRefer
 	if err := scanner.Err(); err != nil {
 		return summary, fmt.Errorf("read audit log: %w", err)
 	}
+	if offset != summary.size {
+		return summary, fmt.Errorf("read audit log: %w", io.ErrUnexpectedEOF)
+	}
 	return summary, nil
 }
 
@@ -253,7 +256,7 @@ func splitAuditLines(data []byte, atEOF bool) (advance int, token []byte, err er
 		return index + 1, data[:index], nil
 	}
 	if atEOF && len(data) > 0 {
-		return len(data), data, nil
+		return 0, nil, io.ErrUnexpectedEOF
 	}
 	return 0, nil, nil
 }

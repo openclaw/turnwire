@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report an incomplete audit scan if the journal shrinks while entries are being verified.
+
 - Enforce the expiry of signed envelopes and receipts even at the largest supported message age.
 
 - Clarify how the receiver handles an envelope retried after denial or acceptance.

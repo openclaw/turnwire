@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -306,6 +307,46 @@ func TestTruncatedEntryIsDetected(t *testing.T) {
 	}
 	if err := Verify(dir); err == nil || !strings.Contains(err.Error(), "incomplete") {
 		t.Fatalf("Verify() = %v, want incomplete-entry error", err)
+	}
+}
+
+func TestScanRejectsJournalShortenedDuringVisit(t *testing.T) {
+	for _, cut := range []string{"after-complete-entry", "before-final-newline"} {
+		t.Run(cut, func(t *testing.T) {
+			log, err := Open(filepath.Join(testutil.PrivateTempDir(t), "audit"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = log.Close() })
+			var middle, end int64
+			for i, body := range []string{"first", strings.Repeat("x", 128*1024), "last"} {
+				_, ref, err := log.AppendWithReference(testEvent(fmt.Sprintf("event-%d", i), body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				end = ref.offset + ref.length
+				if i == 1 {
+					middle = end
+				}
+			}
+			size := middle
+			if cut == "before-final-newline" {
+				size = end - 1
+			}
+			visits := 0
+			err = log.Scan(func(Entry) error {
+				visits++
+				if visits == 1 {
+					if err := os.Truncate(log.Path(), size); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return nil
+			})
+			if visits != 2 || !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("scan visited %d entries and returned %v after truncation", visits, err)
+			}
+		})
 	}
 }
 
