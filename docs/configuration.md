@@ -72,7 +72,9 @@ Add peers with `turnwire peer add NAME PUBLIC_KEY`.
 
 `turnwire identity rotate --force --output PATH` records a transition signed by both keys, replaces the local key, and publishes the certificate. Transfer that JSON out of band and run `turnwire peer rotate NAME ROTATION_FILE` on every peer. `turnwire identity revoke --force --output PATH` records a signed certificate and checkpoint, destroys the local key, and publishes the bundle. Remove the peer pin with `turnwire peer remove --force NAME`.
 
-Choose a certificate destination outside the audit and approvals directories. After an interruption, rerun the same operation. A committed key change recovers its exact signed certificate from the audit log. An existing output with different contents is preserved. Choose a fresh output path if the requested path is occupied. If recording completion exceeds the audit quota, increase the quota and retry. Once completion is recorded, a new operation requires a fresh output path.
+Choose a certificate destination outside the audit and approvals directories. After an interruption, retry the same operation with the original output path. Turnwire can recover the exact signed certificate for a pending, committed key change from the audit log. If an unrelated file blocks publication, choose a fresh path. If recording completion exceeds the audit quota, increase the quota and retry.
+
+Rotation and revocation record completion before printing their status. If writing that status fails, inspect the certificate at the original path. For a rotation, compare its `new_public_key` with the result of `turnwire identity show --json`. A retry at the same path preserves the published certificate. After completion, running rotation with a fresh output path rotates the key again.
 
 Changing the identity name while reusing a private key changes the signed
 logical identity. Once the journal contains an outbound proposal or a verified
