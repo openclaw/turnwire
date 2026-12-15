@@ -78,6 +78,15 @@ func Open(auditDir string, create bool) (*Store, error) {
 	return &Store{store: store}, nil
 }
 
+// OpenState opens approvals relative to the locked state directory.
+func OpenState(state *securestore.Store) (*Store, error) {
+	store, err := state.OpenChild("approvals")
+	if err != nil {
+		return nil, err
+	}
+	return &Store{store: store}, nil
+}
+
 func (s *Store) Close() error { return s.store.Close() }
 
 // AliasesDirectory reports whether candidate is the approvals directory.

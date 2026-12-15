@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/openclaw/turnwire/internal/approval"
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
@@ -162,14 +163,25 @@ func (p lifecycleIntent) committed(store *securestore.Store) (bool, error) {
 }
 
 func resumeCertificate(log *audit.Log, store *securestore.Store, name, op string, out *certificateOutput) (bool, error) {
-	if out.name == identity.KeyFileName {
-		inState, err := log.AliasesDirectory(out.parent)
+	inState, err := store.AliasesDirectory(out.parent)
+	if err != nil {
+		return false, err
+	}
+	if inState {
+		return false, errors.New("certificate output must be outside the state directory")
+	}
+	approvals, err := approval.OpenState(store)
+	if err == nil {
+		defer approvals.Close()
+		inApprovals, err := approvals.AliasesDirectory(out.parent)
 		if err != nil {
 			return false, err
 		}
-		if inState {
-			return false, errors.New("certificate output cannot name the local signing key")
+		if inApprovals {
+			return false, errors.New("certificate output must be outside the approvals directory")
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
 	}
 	p, err := unfinishedCertificate(log)
 	if err != nil {

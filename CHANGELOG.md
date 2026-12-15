@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject identity certificate destinations in the audit and approvals directories before changing a key.
+
 - Keep identity rotation, revocation and recovery bound to the locked audit directory when its configured path moves.
 
 - Keep audit encryption keys bound to the same directory as the opened history if the configured path moves.

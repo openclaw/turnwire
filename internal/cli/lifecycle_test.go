@@ -95,8 +95,10 @@ func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
 			if err != nil || string(data) != "unrelated" {
 				t.Fatal("recovery replaced unrelated output")
 			}
-			if err := retry(filepath.Join(dir, identity.KeyFileName)); err == nil {
-				t.Fatal("recovered certificate into the signing key")
+			for _, dst := range []string{"identity.ed25519", "IDENTITY.ED25519", "budget-service-requests.json", filepath.Join("approvals", "future.body")} {
+				if err := retry(filepath.Join(dir, dst)); err == nil {
+					t.Fatalf("recovered certificate into reserved state entry %q", dst)
+				}
 			}
 			// Simulate a durable publication just before the completion append.
 			path = filepath.Join(root, "published.json")
@@ -180,5 +182,35 @@ func TestPendingRevocationSurvivesStateDirectoryMove(t *testing.T) {
 	}
 	if resumed, err := resumeCertificate(log, store, "peer", "revoke", out); err != nil || !resumed {
 		t.Fatalf("committed revocation failed to resume: %v, %v", resumed, err)
+	}
+}
+
+func TestRotateRefusesReservedDirectoryBeforeReplacingKey(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
+	if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(opts.dataDir, "audit")
+	signer, err := identity.LoadOrCreate(dir, "peer", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(opts.dataDir, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, parent := range []string{dir, filepath.Join(alias, "audit"), filepath.Join(alias, "audit", "approvals")} {
+		path := filepath.Join(parent, "budget-service-requests.json")
+		if err := runIdentity([]string{"rotate", "--force", "--output", path}, opts, io.Discard); err == nil {
+			t.Fatal("accepted reserved certificate destination")
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("reserved output was written: %v", err)
+		}
+		installed, err := identity.LoadOrCreate(dir, "peer", false)
+		if err != nil || installed.PublicKey() != signer.PublicKey() {
+			t.Fatalf("identity changed: %v", err)
+		}
 	}
 }
