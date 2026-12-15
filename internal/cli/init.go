@@ -67,6 +67,11 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 	if err := requireAuditCapacity(log); err != nil {
 		return fmt.Errorf("initialize audit log: %w", err)
 	}
+	store, err := log.OpenState()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
 	// A revoked key may be absent while its signed certificate is still
 	// pending publication. Recreating it here would prevent recovery.
 	pending, err := unfinishedCertificate(log)
@@ -74,7 +79,7 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 		return err
 	}
 	if pending != nil {
-		committed, err := pending.committed(cfg.AuditDir)
+		committed, err := pending.committed(store)
 		if err != nil {
 			return err
 		}
@@ -82,7 +87,7 @@ func runInit(args []string, opts options, stdout io.Writer) error {
 			return fmt.Errorf("finish identity %s for %q before reinitializing", pending.operation, pending.identity)
 		}
 	}
-	signer, err := identity.LoadOrCreate(cfg.AuditDir, cfg.Identity.Name, true)
+	signer, err := identity.LoadState(store, cfg.Identity.Name, true)
 	if err != nil {
 		return fmt.Errorf("initialize identity: %w", err)
 	}

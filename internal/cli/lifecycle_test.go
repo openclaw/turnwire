@@ -27,10 +27,15 @@ func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer log.Close()
+			store, err := log.OpenState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
 			var expected []byte
 			var oldKey, newKey string
 			if op == "rotate" {
-				plan, err := identity.PrepareRotation(dir, "peer", time.Now())
+				plan, err := identity.PrepareRotation(store, "peer", time.Now())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -45,7 +50,7 @@ func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				plan, err := identity.PrepareRevocation(dir, "peer", time.Now())
+				plan, err := identity.PrepareRevocation(store, "peer", time.Now())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -116,5 +121,64 @@ func TestRecoverCommittedCertificateWithoutRepeatingKeyChange(t *testing.T) {
 				t.Fatal("retry restored the revoked key")
 			}
 		})
+	}
+}
+
+func TestPendingRevocationSurvivesStateDirectoryMove(t *testing.T) {
+	root := t.TempDir()
+	opts := options{configPath: filepath.Join(root, "config.json"), dataDir: filepath.Join(root, "state")}
+	if err := runInit([]string{"--identity", "peer"}, opts, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	cfg, dir, log, err := openIdentityOperation(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	store, err := log.OpenState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	plan, err := identity.PrepareRevocation(store, "peer", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := plan.Certificate()
+	if _, err := saveLifecycleIntent(log, cfg, "revoke", r.PublicKey, "", r); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(root, "moved")
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(root, "certificate.json")
+	out, err := openCertificateOutput(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.parent.Close()
+	if resumed, err := resumeCertificate(log, store, "peer", "revoke", out); err != nil || resumed {
+		t.Fatalf("uncommitted revocation resumed after move: %v, %v", resumed, err)
+	}
+	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("certificate visible while original key remains: %v", err)
+	}
+	replacement, err := identity.LoadOrCreate(dir, "other", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := identity.LoadOrCreate(moved, "peer", false); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original key after revocation: %v", err)
+	}
+	other, err := identity.LoadOrCreate(dir, "other", false)
+	if err != nil || other.PublicKey() != replacement.PublicKey() {
+		t.Fatalf("replacement identity changed: %v", err)
+	}
+	if resumed, err := resumeCertificate(log, store, "peer", "revoke", out); err != nil || !resumed {
+		t.Fatalf("committed revocation failed to resume: %v, %v", resumed, err)
 	}
 }

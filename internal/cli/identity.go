@@ -79,22 +79,27 @@ func runIdentityRotate(args []string, opts options, stdout io.Writer) error {
 	if output == "" {
 		return usageError("identity rotate requires --output")
 	}
-	cfg, auditDir, log, err := openIdentityOperation(opts)
+	cfg, _, log, err := openIdentityOperation(opts)
 	if err != nil {
 		return err
 	}
 	defer log.Close()
+	store, err := log.OpenState()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
 	destination, err := openCertificateOutput(output)
 	if err != nil {
 		return err
 	}
 	defer destination.parent.Close()
-	if resumed, err := resumeCertificate(log, auditDir, cfg.Identity.Name, "rotate", destination); err != nil {
+	if resumed, err := resumeCertificate(log, store, cfg.Identity.Name, "rotate", destination); err != nil {
 		return err
 	} else if resumed {
 		return reportIdentityChange(stdout, opts, "Rotated", output)
 	}
-	plan, err := identity.PrepareRotation(auditDir, cfg.Identity.Name, time.Now())
+	plan, err := identity.PrepareRotation(store, cfg.Identity.Name, time.Now())
 	if err != nil {
 		return err
 	}
@@ -143,22 +148,27 @@ func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
 	if output == "" {
 		return usageError("identity revoke requires --output")
 	}
-	cfg, auditDir, log, err := openIdentityOperation(opts)
+	cfg, _, log, err := openIdentityOperation(opts)
 	if err != nil {
 		return err
 	}
 	defer log.Close()
+	store, err := log.OpenState()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
 	destination, err := openCertificateOutput(output)
 	if err != nil {
 		return err
 	}
 	defer destination.parent.Close()
-	if resumed, err := resumeCertificate(log, auditDir, cfg.Identity.Name, "revoke", destination); err != nil {
+	if resumed, err := resumeCertificate(log, store, cfg.Identity.Name, "revoke", destination); err != nil {
 		return err
 	} else if resumed {
 		return reportIdentityChange(stdout, opts, "Revoked", output)
 	}
-	plan, err := identity.PrepareRevocation(auditDir, cfg.Identity.Name, time.Now())
+	plan, err := identity.PrepareRevocation(store, cfg.Identity.Name, time.Now())
 	if err != nil {
 		return err
 	}
@@ -178,7 +188,7 @@ func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	signer, err := identity.LoadOrCreate(auditDir, cfg.Identity.Name, false)
+	signer, err := identity.LoadState(store, cfg.Identity.Name, false)
 	if err != nil {
 		return err
 	}

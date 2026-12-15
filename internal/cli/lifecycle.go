@@ -144,8 +144,8 @@ func (p lifecycleIntent) publish(log *audit.Log, output *certificateOutput, retr
 	return err
 }
 
-func (p lifecycleIntent) committed(dir string) (bool, error) {
-	signer, err := identity.LoadOrCreate(dir, p.identity, false)
+func (p lifecycleIntent) committed(store *securestore.Store) (bool, error) {
+	signer, err := identity.LoadState(store, p.identity, false)
 	if errors.Is(err, os.ErrNotExist) && p.operation == "revoke" {
 		return true, nil
 	}
@@ -161,7 +161,7 @@ func (p lifecycleIntent) committed(dir string) (bool, error) {
 	return false, errors.New("pending certificate disagrees with installed identity")
 }
 
-func resumeCertificate(log *audit.Log, dir, name, op string, out *certificateOutput) (bool, error) {
+func resumeCertificate(log *audit.Log, store *securestore.Store, name, op string, out *certificateOutput) (bool, error) {
 	if out.name == identity.KeyFileName {
 		inState, err := log.AliasesDirectory(out.parent)
 		if err != nil {
@@ -176,7 +176,7 @@ func resumeCertificate(log *audit.Log, dir, name, op string, out *certificateOut
 		return false, err
 	}
 	if p != nil {
-		committed, err := p.committed(dir)
+		committed, err := p.committed(store)
 		if err != nil {
 			return false, err
 		}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep identity rotation, revocation and recovery bound to the locked audit directory when its configured path moves.
+
 - Keep audit encryption keys bound to the same directory as the opened history if the configured path moves.
 
 - Recover interrupted identity rotations and revocations from the encrypted audit log. Publish the signed certificate after committing the key change and preserve existing outputs on retry.

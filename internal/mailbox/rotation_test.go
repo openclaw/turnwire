@@ -18,7 +18,12 @@ func rotateFixture(t *testing.T, endpoint endpointFixture, recordTransition bool
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(endpoint.log.Path())
-	plan, err := identity.PrepareRotation(dir, endpoint.signer.Name(), time.Now())
+	store, err := endpoint.log.OpenState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	plan, err := identity.PrepareRotation(store, endpoint.signer.Name(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

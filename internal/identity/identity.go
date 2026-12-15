@@ -33,6 +33,11 @@ func LoadOrCreate(auditDir, name string, create bool) (*Signer, error) {
 		return nil, err
 	}
 	defer store.Close()
+	return LoadState(store, name, create)
+}
+
+// LoadState reads the key entry relative to the caller's held state directory.
+func LoadState(store *securestore.Store, name string, create bool) (*Signer, error) {
 	key, err := store.Read(KeyFileName)
 	if err != nil {
 		if !create || !errors.Is(err, os.ErrNotExist) {
@@ -182,7 +187,7 @@ type unsignedRevocation struct {
 // RotationPlan holds a signed transition until its caller has durably recorded
 // the certificate. Commit then atomically replaces the old private key.
 type RotationPlan struct {
-	auditDir      string
+	store         *securestore.Store
 	newPrivateKey ed25519.PrivateKey
 	rotation      Rotation
 }
@@ -191,17 +196,9 @@ type RotationPlan struct {
 func (p *RotationPlan) Certificate() Rotation { return p.rotation }
 
 // PrepareRotation creates a transition without mutating the current identity.
-func PrepareRotation(auditDir, name string, now time.Time) (*RotationPlan, error) {
-	store, err := securestore.Open(auditDir, false, "identity directory")
-	if err != nil {
-		return nil, err
-	}
-	defer store.Close()
-	oldBytes, err := store.Read(KeyFileName)
-	if err != nil {
-		return nil, fmt.Errorf("load identity key: %w", err)
-	}
-	oldSigner, err := newSigner(name, oldBytes)
+// Keep store open through Commit.
+func PrepareRotation(store *securestore.Store, name string, now time.Time) (*RotationPlan, error) {
+	oldSigner, err := LoadState(store, name, false)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +226,7 @@ func PrepareRotation(auditDir, name string, now time.Time) (*RotationPlan, error
 		Identity: unsigned.Identity, PreviousPublicKey: unsigned.PreviousPublicKey, NewPublicKey: unsigned.NewPublicKey,
 		CreatedAt: unsigned.CreatedAt, PreviousSignature: previousSignature, NewSignature: newSignature,
 	}
-	return &RotationPlan{auditDir: auditDir, newPrivateKey: newBytes, rotation: rotation}, nil
+	return &RotationPlan{store: store, newPrivateKey: newBytes, rotation: rotation}, nil
 }
 
 // Commit replaces the key only if the current identity still matches the
@@ -238,12 +235,7 @@ func (p *RotationPlan) Commit() error {
 	if p == nil || len(p.newPrivateKey) != ed25519.PrivateKeySize {
 		return errors.New("identity rotation plan is unavailable")
 	}
-	store, err := securestore.Open(p.auditDir, false, "identity directory")
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	current, err := store.Read(KeyFileName)
+	current, err := p.store.Read(KeyFileName)
 	if err != nil {
 		return fmt.Errorf("load identity key: %w", err)
 	}
@@ -254,7 +246,7 @@ func (p *RotationPlan) Commit() error {
 	if currentSigner.PublicKey() != p.rotation.PreviousPublicKey {
 		return errors.New("identity changed after rotation was prepared")
 	}
-	if err := store.Replace(KeyFileName, p.newPrivateKey); err != nil {
+	if err := p.store.Replace(KeyFileName, p.newPrivateKey); err != nil {
 		return fmt.Errorf("replace identity key: %w", err)
 	}
 	clear(p.newPrivateKey)
@@ -287,7 +279,7 @@ func VerifyRotation(rotation Rotation, identityName, pinnedPublicKey string) err
 // RevocationPlan holds a signed final certificate until the caller has
 // durably recorded it.
 type RevocationPlan struct {
-	auditDir   string
+	store      *securestore.Store
 	revocation Revocation
 }
 
@@ -295,8 +287,9 @@ type RevocationPlan struct {
 func (p *RevocationPlan) Certificate() Revocation { return p.revocation }
 
 // PrepareRevocation signs a certificate without deleting the private key.
-func PrepareRevocation(auditDir, name string, now time.Time) (*RevocationPlan, error) {
-	signer, err := LoadOrCreate(auditDir, name, false)
+// Keep store open through Commit.
+func PrepareRevocation(store *securestore.Store, name string, now time.Time) (*RevocationPlan, error) {
+	signer, err := LoadState(store, name, false)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +298,7 @@ func PrepareRevocation(auditDir, name string, now time.Time) (*RevocationPlan, e
 	if err != nil {
 		return nil, err
 	}
-	return &RevocationPlan{auditDir: auditDir, revocation: Revocation{
+	return &RevocationPlan{store: store, revocation: Revocation{
 		Identity: unsigned.Identity, PublicKey: unsigned.PublicKey, CreatedAt: unsigned.CreatedAt, Signature: signature,
 	}}, nil
 }
@@ -315,12 +308,7 @@ func (p *RevocationPlan) Commit() error {
 	if p == nil || p.revocation.PublicKey == "" {
 		return errors.New("identity revocation plan is unavailable")
 	}
-	store, err := securestore.Open(p.auditDir, false, "identity directory")
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	current, err := store.Read(KeyFileName)
+	current, err := p.store.Read(KeyFileName)
 	if err != nil {
 		return fmt.Errorf("load identity key: %w", err)
 	}
@@ -331,7 +319,7 @@ func (p *RevocationPlan) Commit() error {
 	if currentSigner.PublicKey() != p.revocation.PublicKey {
 		return errors.New("identity changed after revocation was prepared")
 	}
-	if err := store.Delete(KeyFileName); err != nil {
+	if err := p.store.Delete(KeyFileName); err != nil {
 		return fmt.Errorf("delete identity key: %w", err)
 	}
 	p.revocation.PublicKey = ""
