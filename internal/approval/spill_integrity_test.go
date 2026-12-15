@@ -82,6 +82,7 @@ func TestSpilledPendingRecoversBodyOnlyWriteAndReopens(t *testing.T) {
 	}
 	conflict := pending
 	conflict.Body += "<>"
+	conflict.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(conflict.Body)))
 	if err := store.SavePending(conflict); err == nil {
 		t.Fatal("conflicting retry replaced orphaned body")
 	}
