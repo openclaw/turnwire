@@ -1,7 +1,9 @@
 package mcpserver
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -98,5 +100,47 @@ func TestBusyQueuePropagatesShortWrite(t *testing.T) {
 	<-s.busy.done
 	if !errors.Is(first.Err(), io.ErrShortWrite) {
 		t.Fatalf("first error = %v", first.Err())
+	}
+}
+
+type interruptibleShortWriter struct{}
+
+func (interruptibleShortWriter) InterruptWrite() error       { return nil }
+func (interruptibleShortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+
+func TestFailedBusyReplyCancelsSessionWithOpenInput(t *testing.T) {
+	channel := &cancellationChannel{started: make(chan struct{}, 6), finished: make(chan struct{}, 6)}
+	input, peer := io.Pipe()
+	defer input.Close()
+	defer peer.Close()
+	done := make(chan error, 1)
+	openState := testBudgetState(t)
+	go func() {
+		// Some borrowed inputs cannot be interrupted by closing the transport.
+		done <- Run(context.Background(), channel, "test", struct{ io.Reader }{input}, interruptibleShortWriter{}, openState, 1024, 1, 60)
+	}()
+	for id := 1; id <= 7; id++ {
+		_, err := fmt.Fprintf(peer, `{"id":%d,"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"send_message","arguments":{"destination":"peer","request_id":"held","text":"Hello"}}}`+"\n", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id <= 6 {
+			select {
+			case <-channel.started:
+			case <-time.After(time.Second):
+				t.Fatal("handler did not start")
+			}
+		}
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, io.ErrShortWrite) {
+			t.Fatalf("transport error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Run still waiting for the peer to close stdin")
+	}
+	if len(channel.finished) != 6 {
+		t.Fatalf("%d of six handlers canceled", len(channel.finished))
 	}
 }

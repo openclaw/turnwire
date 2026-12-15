@@ -192,7 +192,19 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 	stream.reportError = transportErrors.Record
 	reader := newTeardownReadCloser(stream)
 	runDone := make(chan struct{})
+	transport := &mcp.IOTransport{Reader: reader, Writer: stream}
+	var sdkTransport mcp.Transport = transport
 	if pipe, ok := stdout.(interface{ InterruptWrite() error }); ok {
+		connected := make(chan mcp.Connection, 1)
+		sdkTransport = &observedTransport{transport, connected}
+		sessionCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		ctx = sessionCtx
+		stream.reportError = func(err error) {
+			transportErrors.Record(err)
+			reader.signal(err)
+			cancel()
+		}
 		stream.startBusyWriter(pipe.InterruptWrite, func() { reader.signal(io.EOF) })
 		// A half-closed peer may still read replies, but cannot retain a
 		// blocked write indefinitely after terminating its input.
@@ -216,6 +228,13 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 				}
 			}
 			stream.recordError(pipe.InterruptWrite())
+			// Close the native connection to wake SDK readers and cancel its
+			// handlers even if the underlying input read is still blocked.
+			select {
+			case conn := <-connected:
+				_ = conn.Close()
+			case <-runDone:
+			}
 		}()
 		defer func() { <-watcherDone }()
 	}
@@ -230,10 +249,7 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 		}()
 	}
 
-	runErr := New(channel, version).Run(ctx, &mcp.IOTransport{
-		Reader: reader,
-		Writer: stream,
-	})
+	runErr := New(channel, version).Run(ctx, sdkTransport)
 	close(runDone)
 	if stream.busy != nil {
 		_ = stream.Close()
@@ -245,6 +261,19 @@ func run(ctx context.Context, channel Channel, version string, stdin io.Reader, 
 		shutdownHandled = true
 	}
 	return resolveRunError(runErr, shutdownErr, reader.TerminalError(), transportErrors.Err())
+}
+
+type observedTransport struct {
+	*mcp.IOTransport
+	connected chan<- mcp.Connection
+}
+
+func (t *observedTransport) Connect(ctx context.Context) (mcp.Connection, error) {
+	conn, err := t.IOTransport.Connect(ctx)
+	if err == nil {
+		t.connected <- conn
+	}
+	return conn, err
 }
 
 type boundedShutdown struct {
