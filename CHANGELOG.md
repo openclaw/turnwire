@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject audit directory paths containing a NUL when loading or writing configuration.
+
 - Restore empty and populated macOS keychain search lists during packaging, and stop before importing a key if the original list cannot be read.
 
 - Keep a visible budget debit when directory sync fails so the same retry obeys its limit both before and after restart.

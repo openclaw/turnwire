@@ -377,6 +377,9 @@ func (c Config) Validate() error {
 		return fmt.Errorf("config.limits.max_guard_calls_per_hour must be between 1 and %d", maxGuardCallsPerHour)
 	}
 	if c.AuditDir != "" {
+		if strings.IndexByte(c.AuditDir, 0) >= 0 {
+			return errors.New("config.audit_dir must not contain NUL")
+		}
 		if !filepath.IsAbs(c.AuditDir) {
 			return errors.New("config.audit_dir must be an absolute path")
 		}
