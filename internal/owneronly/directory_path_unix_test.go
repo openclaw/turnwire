@@ -179,6 +179,10 @@ func existingSyncFixture(t *testing.T) (target string, parent string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// TempDir creates its numbered subdirectory using the caller's umask.
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	parent = filepath.Join(root, "parent")
 	target = filepath.Join(parent, "target")
 	if err := os.MkdirAll(target, 0o700); err != nil {
