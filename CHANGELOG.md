@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fail closed before opening a path when owner-only no-follow opens are unsupported.
+
 - Explain how to retry an interrupted, approved outbound send and interpret its audit events.
 
 - Document how to retry a local approval after its grant was published but syncing the approvals directory failed.
