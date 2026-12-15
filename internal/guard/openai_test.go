@@ -104,6 +104,10 @@ func TestResponsesGuardRequiresSingleCompleteVerdict(t *testing.T) {
 		valid  bool
 	}{
 		{"single verdict", `[` + message(allow) + `]`, true},
+		{"completed message", `[{"type":"message","role":"assistant","status":"completed","content":[` + allow + `]}]`, true},
+		{"incomplete message", `[{"type":"message","role":"assistant","status":"incomplete","content":[` + allow + `]}]`, false},
+		{"in-progress message", `[{"type":"message","role":"assistant","status":"in_progress","content":[` + allow + `]}]`, false},
+		{"null message status", `[{"type":"message","role":"assistant","status":null,"content":[` + allow + `]}]`, false},
 		{"reasoning and verdict", `[{"type":"reasoning","summary":[]},` + message(allow) + `]`, true},
 		{"conflicting parts", `[` + message(allow+`,`+deny) + `]`, false},
 		{"conflicting messages", `[` + message(allow) + `,` + message(deny) + `]`, false},

@@ -121,6 +121,7 @@ type responsesEnvelope struct {
 }
 
 type responseOutputItem struct {
+	Status  json.RawMessage       `json:"status"`
 	Type    string                `json:"type"`
 	Role    string                `json:"role"`
 	Content []responseContentPart `json:"content"`
@@ -337,6 +338,14 @@ func verdictOutputText(raw json.RawMessage) (string, error) {
 		// verdict, refusal, or unexpected tool call.
 		if item.Type != "message" || item.Role != "assistant" || found || len(item.Content) != 1 || item.Content[0].Type != "output_text" {
 			return "", errors.New("response must contain exactly one verdict message")
+		}
+		// Some compatible endpoints omit message status entirely. When present,
+		// it must confirm completion independently of the envelope status.
+		if item.Status != nil {
+			var status string
+			if err := json.Unmarshal(item.Status, &status); err != nil || status != "completed" {
+				return "", errors.New("guard message did not complete")
+			}
 		}
 		text, found = item.Content[0].Text, true
 	}

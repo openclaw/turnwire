@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject an explicitly unfinished verdict message even when the enclosing guard response reports completion.
+
 - Reject identity certificate destinations in the audit and approvals directories before changing a key.
 
 - Keep identity rotation, revocation and recovery bound to the locked audit directory when its configured path moves.
