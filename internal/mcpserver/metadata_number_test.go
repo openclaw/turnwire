@@ -14,6 +14,47 @@ import (
 	"time"
 )
 
+func metadataReplyCode(t *testing.T, frame string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	inputReader, input := io.Pipe()
+	output, outputWriter := io.Pipe()
+	done := make(chan error, 1)
+	store := testBudgetState(t)
+	go func() {
+		done <- Run(ctx, &stubChannel{}, "test", inputReader, outputWriter, store, 1<<20, 1, 60)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = input.Close()
+		_ = output.Close()
+		_ = inputReader.Close()
+		_ = outputWriter.Close()
+		<-done
+	})
+	if _, err := io.WriteString(input, frame+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	var reply struct {
+		ID     int
+		Result json.RawMessage
+		Error  *struct{ Code int }
+	}
+	if err := json.NewDecoder(output).Decode(&reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.ID != 7 || (len(reply.Result) == 0) == (reply.Error == nil) {
+		t.Fatal("expected one JSON-RPC result or error for ID 7")
+	}
+	if reply.Error != nil {
+		if reply.Error.Code == 0 {
+			t.Fatal("unexpected zero-code JSON-RPC error")
+		}
+		return reply.Error.Code
+	}
+	return 0
+}
+
 func TestStdioExtremeMetadataNumbers(t *testing.T) {
 	one := "1" + strings.Repeat("0", 100001) + "e-100001"
 	overflow := "0." + strings.Repeat("0", 100000) + "2e100310"
@@ -26,38 +67,9 @@ func TestStdioExtremeMetadataNumbers(t *testing.T) {
 		{"overflow", overflow, -32602}, // Metadata must decode as binary64 before negotiation.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			inputReader, input := io.Pipe()
-			output, outputWriter := io.Pipe()
-			done := make(chan error, 1)
-			store := testBudgetState(t)
-			go func() {
-				done <- Run(ctx, &stubChannel{}, "test", inputReader, outputWriter, store, 1<<20, 1, 60)
-			}()
-			t.Cleanup(func() {
-				cancel()
-				_ = input.Close()
-				_ = output.Close()
-				_ = inputReader.Close()
-				_ = outputWriter.Close()
-				<-done
-			})
 			frame := `{"jsonrpc":"2.0","id":7,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"extension":` + tc.literal + `}}}`
-			if _, err := io.WriteString(input, frame+"\n"); err != nil {
-				t.Fatal(err)
-			}
-			var reply struct {
-				ID    int
-				Error *struct{ Code int }
-			}
-			if err := json.NewDecoder(output).Decode(&reply); err != nil {
-				t.Fatal(err)
-			}
-			if reply.ID != 7 || reply.Error == nil {
-				t.Fatalf("missing JSON-RPC error for ID 7")
-			}
-			if reply.Error.Code != tc.code {
-				t.Fatalf("got JSON-RPC error %d, want %d", reply.Error.Code, tc.code)
+			if code := metadataReplyCode(t, frame); code != tc.code {
+				t.Fatalf("got JSON-RPC error %d, want %d", code, tc.code)
 			}
 		})
 	}
