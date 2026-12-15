@@ -46,6 +46,19 @@ func OpenDirectoryNoFollow(path string) (*os.File, error) {
 	return OpenNoFollow(path, unix.O_RDONLY|unix.O_DIRECTORY, 0)
 }
 
+// ReopenDirectory creates an independently owned handle to the same directory
+// without walking its original pathname.
+func ReopenDirectory(dir *os.File) (*os.File, error) {
+	if dir == nil {
+		return nil, unix.EBADF
+	}
+	fd, err := unix.Openat(int(dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), dir.Name()), nil
+}
+
 // OpenDirectoryAtNoFollow opens one directory entry relative to a held parent.
 func OpenDirectoryAtNoFollow(parent *os.File, name string) (*os.File, error) {
 	return OpenAtNoFollow(parent, name, unix.O_RDONLY|unix.O_DIRECTORY, 0)

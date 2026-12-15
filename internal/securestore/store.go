@@ -40,6 +40,20 @@ func Open(path string, create bool, label string) (*Store, error) {
 	return &Store{directory: directory, syncDirectory: (*os.File).Sync}, nil
 }
 
+// OpenDirectory returns a store bound to the caller's directory inode. The
+// caller and the returned store each own an independent descriptor.
+func OpenDirectory(dir *os.File) (*Store, error) {
+	held, err := owneronly.ReopenDirectory(dir)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := owneronly.Validate(held, owneronly.Directory, "state directory"); err != nil {
+		_ = held.Close()
+		return nil, err
+	}
+	return &Store{directory: held, syncDirectory: (*os.File).Sync}, nil
+}
+
 // Close releases the held directory descriptor.
 func (s *Store) Close() error {
 	if s == nil || s.directory == nil {

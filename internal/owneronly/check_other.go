@@ -41,6 +41,10 @@ func OpenDirectoryNoFollow(path string) (*os.File, error) {
 	return os.Open(path)
 }
 
+func ReopenDirectory(_ *os.File) (*os.File, error) {
+	return nil, ErrUnsupported
+}
+
 func OpenDirectoryAtNoFollow(_ *os.File, _ string) (*os.File, error) {
 	return nil, ErrUnsupported
 }

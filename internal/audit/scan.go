@@ -114,7 +114,7 @@ func ReadAll(dir string) ([]Entry, error) {
 		return nil, err
 	}
 	defer closeExistingAudit(directory, file)
-	aead, err := loadAuditCipher(dir, false)
+	aead, err := loadAuditCipher(directory, false)
 	if err != nil {
 		return nil, fmt.Errorf("load audit encryption key: %w", err)
 	}
@@ -132,7 +132,7 @@ func Scan(dir string, visit func(Entry) error) error {
 		return err
 	}
 	defer closeExistingAudit(directory, file)
-	aead, err := loadAuditCipher(dir, false)
+	aead, err := loadAuditCipher(directory, false)
 	if err != nil {
 		return fmt.Errorf("load audit encryption key: %w", err)
 	}
@@ -149,7 +149,7 @@ func Verify(dir string) error {
 		return err
 	}
 	defer closeExistingAudit(directory, file)
-	aead, err := loadAuditCipher(dir, false)
+	aead, err := loadAuditCipher(directory, false)
 	if err != nil {
 		return fmt.Errorf("load audit encryption key: %w", err)
 	}

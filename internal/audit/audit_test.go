@@ -1062,3 +1062,33 @@ func TestOpenRequiresAES256AuditKeyEvenForEmptyLog(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenStateRemainsBoundToLockedAuditDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	log, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	moved := dir + ".moved"
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := log.OpenState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Create("probe", []byte("bound")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "probe")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replacement directory changed: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(moved, "probe")); err != nil || string(got) != "bound" {
+		t.Fatalf("locked directory value=%q, err=%v", got, err)
+	}
+}

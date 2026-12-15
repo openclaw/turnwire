@@ -61,6 +61,7 @@ type Log struct {
 	mu            sync.Mutex
 	file          *os.File
 	path          string
+	directory     *os.File
 	directoryInfo os.FileInfo
 	seq           uint64
 	head          string
@@ -135,7 +136,7 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) 
 	if err != nil {
 		return closeOnError(fmt.Errorf("inspect audit file: %w", err))
 	}
-	aead, err := loadAuditCipher(dir, create && (fileCreated || fileInfo.Size() == 0))
+	aead, err := loadAuditCipher(directory, create && (fileCreated || fileInfo.Size() == 0))
 	if err != nil {
 		return closeOnError(fmt.Errorf("load audit encryption key: %w", err))
 	}
@@ -155,11 +156,6 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) 
 	if err != nil {
 		return closeOnError(fmt.Errorf("inspect audit directory: %w", err))
 	}
-	if err := directory.Close(); err != nil {
-		return closeOnError(fmt.Errorf("close audit directory: %w", err))
-	}
-	directoryOpen = false
-
 	summary, err := scanAndVerify(file, aead, nil)
 	if err != nil {
 		return closeOnError(fmt.Errorf("verify audit log: %w", err))
@@ -168,6 +164,7 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) 
 		file:          file,
 		path:          path,
 		directoryInfo: directoryInfo,
+		directory:     directory,
 		seq:           summary.seq,
 		head:          summary.head,
 		size:          summary.size,
@@ -175,11 +172,22 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool) 
 		io:            ioOps,
 		cipher:        aead,
 	}
+	directoryOpen = false
 	return log, nil
 }
 
-func loadAuditCipher(dir string, create bool) (cipher.AEAD, error) {
-	store, err := securestore.Open(dir, create, "audit key directory")
+// OpenState returns an independently owned store in the locked audit directory.
+func (l *Log) OpenState() (*securestore.Store, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.readyLocked(); err != nil {
+		return nil, err
+	}
+	return securestore.OpenDirectory(l.directory)
+}
+
+func loadAuditCipher(dir *os.File, create bool) (cipher.AEAD, error) {
+	store, err := securestore.OpenDirectory(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +349,7 @@ func (l *Log) Close() error {
 	unlockErr := unlockFile(l.file)
 	closeErr := l.file.Close()
 	l.file = nil
-	return errors.Join(unlockErr, closeErr)
+	return errors.Join(unlockErr, closeErr, l.directory.Close())
 }
 
 func writeAll(writer io.Writer, data []byte) error {
