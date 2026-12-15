@@ -10,15 +10,62 @@ import (
 	"io"
 	"os"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/openclaw/turnwire/internal/owneronly"
 )
 
 func writeConfigSecure(path string, contents []byte, force bool, guard DestinationGuard) error {
-	parent, name, err := openConfigParent(path, true)
+	return withConfigLock(path, true, func(parent *os.File, name string) error {
+		return writeConfigAt(parent, name, contents, force, guard)
+	})
+}
+
+// Update modifies the current config while holding the same directory lock as
+// Write. A missing default config uses defaults, just as Load does.
+func Update(explicitPath string, edit func(*Config) error) error {
+	path := explicitPath
+	if path == "" {
+		path = DefaultConfigPath()
+	}
+	if path == "" {
+		return errors.New("config path is required")
+	}
+	return withConfigLock(path, explicitPath == "", func(parent *os.File, name string) error {
+		f, openErr := owneronly.OpenAtNoFollow(parent, name, os.O_RDONLY, 0)
+		cfg, err := loadOpened(f, openErr, explicitPath == "")
+		if err != nil {
+			return err
+		}
+		if err := edit(&cfg); err != nil {
+			return err
+		}
+		if err := cfg.Validate(); err != nil {
+			return err
+		}
+		contents, err := encode(cfg)
+		if err != nil {
+			return err
+		}
+		return writeConfigAt(parent, name, contents, true, nil)
+	})
+}
+
+func withConfigLock(path string, create bool, update func(*os.File, string) error) error {
+	parent, name, err := openConfigParent(path, create, true)
 	if err != nil {
 		return err
 	}
 	defer parent.Close()
+	// The directory survives replacement of the config inode. Closing this
+	// descriptor releases the lock after the final directory sync.
+	if err := unix.Flock(int(parent.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return fmt.Errorf("lock config directory for update: %w", err)
+	}
+	return update(parent, name)
+}
+
+func writeConfigAt(parent *os.File, name string, contents []byte, force bool, guard DestinationGuard) error {
 	if guard != nil {
 		if err := guard(parent, name); err != nil {
 			return err

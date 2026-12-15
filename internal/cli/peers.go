@@ -33,20 +33,19 @@ func runPeerAdd(args []string, opts options, stdout io.Writer) error {
 	if len(args) != 2 {
 		return usageError("usage: turnwire peer add NAME PUBLIC_KEY")
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	for _, peer := range cfg.Identity.Peers {
-		if peer.Name == args[0] {
-			return usageError("peer %q already exists", args[0])
+	err := config.Update(opts.configPath, func(cfg *config.Config) error {
+		for _, peer := range cfg.Identity.Peers {
+			if peer.Name == args[0] {
+				return usageError("peer %q already exists", args[0])
+			}
 		}
-	}
-	cfg.Identity.Peers = append(cfg.Identity.Peers, config.PeerConfig{Name: args[0], PublicKey: args[1]})
-	if err := cfg.Validate(); err != nil {
-		return usageError("%v", err)
-	}
-	if err := writeUpdatedConfig(opts, cfg); err != nil {
+		cfg.Identity.Peers = append(cfg.Identity.Peers, config.PeerConfig{Name: args[0], PublicKey: args[1]})
+		if err := cfg.Validate(); err != nil {
+			return usageError("%v", err)
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	if !opts.quiet {
@@ -77,26 +76,20 @@ func runPeerRotate(args []string, opts options, stdout io.Writer) error {
 		}
 		return fmt.Errorf("decode identity rotation: %w", err)
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	found := false
-	for index := range cfg.Identity.Peers {
-		if cfg.Identity.Peers[index].Name != args[0] {
-			continue
+	err = config.Update(opts.configPath, func(cfg *config.Config) error {
+		for index := range cfg.Identity.Peers {
+			if cfg.Identity.Peers[index].Name != args[0] {
+				continue
+			}
+			if err := identity.VerifyRotation(rotation, args[0], cfg.Identity.Peers[index].PublicKey); err != nil {
+				return err
+			}
+			cfg.Identity.Peers[index].PublicKey = rotation.NewPublicKey
+			return nil
 		}
-		if err := identity.VerifyRotation(rotation, args[0], cfg.Identity.Peers[index].PublicKey); err != nil {
-			return err
-		}
-		cfg.Identity.Peers[index].PublicKey = rotation.NewPublicKey
-		found = true
-		break
-	}
-	if !found {
 		return usageError("peer %q is not configured", args[0])
-	}
-	if err := writeUpdatedConfig(opts, cfg); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	if !opts.quiet {
@@ -119,36 +112,27 @@ func runPeerRemove(args []string, opts options, stdout io.Writer) error {
 	if !force {
 		return usageError("peer remove requires --force")
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	peers := cfg.Identity.Peers[:0]
-	found := false
-	for _, peer := range cfg.Identity.Peers {
-		if peer.Name == rest[0] {
-			found = true
-			continue
+	err = config.Update(opts.configPath, func(cfg *config.Config) error {
+		peers := cfg.Identity.Peers[:0]
+		found := false
+		for _, peer := range cfg.Identity.Peers {
+			if peer.Name == rest[0] {
+				found = true
+				continue
+			}
+			peers = append(peers, peer)
 		}
-		peers = append(peers, peer)
-	}
-	if !found {
-		return usageError("peer %q is not configured", rest[0])
-	}
-	cfg.Identity.Peers = peers
-	if err := writeUpdatedConfig(opts, cfg); err != nil {
+		if !found {
+			return usageError("peer %q is not configured", rest[0])
+		}
+		cfg.Identity.Peers = peers
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	if !opts.quiet {
 		_, err = fmt.Fprintf(stdout, "Removed peer %s\n", rest[0])
 	}
 	return err
-}
-
-func writeUpdatedConfig(opts options, cfg config.Config) error {
-	path := opts.configPath
-	if path == "" {
-		path = config.DefaultConfigPath()
-	}
-	return config.Write(path, cfg, true)
 }

@@ -100,18 +100,23 @@ type DestinationGuard func(parent *os.File, name string) error
 // exists. A missing default file is not an error. File values overlay safe
 // defaults; no configuration is discovered from the working directory.
 func Load(explicitPath string) (Config, error) {
-	cfg := Default()
 	path := explicitPath
 	if path == "" {
 		path = DefaultConfigPath()
 		if path == "" {
+			cfg := Default()
 			return cfg, cfg.Validate()
 		}
 	}
 
 	f, err := openConfigFile(path)
+	return loadOpened(f, err, explicitPath == "")
+}
+
+func loadOpened(f *os.File, err error, allowMissing bool) (Config, error) {
+	cfg := Default()
 	if err != nil {
-		if explicitPath == "" && errors.Is(err, os.ErrNotExist) {
+		if allowMissing && errors.Is(err, os.ErrNotExist) {
 			return cfg, cfg.Validate()
 		}
 		return Config{}, fmt.Errorf("open config file: %w", err)

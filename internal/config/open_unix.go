@@ -13,7 +13,7 @@ import (
 )
 
 func openConfigFile(path string) (*os.File, error) {
-	parent, name, err := openConfigParent(path, false)
+	parent, name, err := openConfigParent(path, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func openConfigFile(path string) (*os.File, error) {
 	return file, nil
 }
 
-func openConfigParent(path string, create bool) (*os.File, string, error) {
+func openConfigParent(path string, create, durable bool) (*os.File, string, error) {
 	parentPath := filepath.Dir(path)
 	name := filepath.Base(path)
 	if name == "." || name == ".." || name == string(filepath.Separator) || strings.HasSuffix(path, string(filepath.Separator)) {
@@ -40,10 +40,10 @@ func openConfigParent(path string, create bool) (*os.File, string, error) {
 		return nil, "", fmt.Errorf("resolve config directory: %w", err)
 	}
 	var parent *os.File
-	if create {
+	if durable {
 		parent, _, err = owneronly.OpenDirectoryPathDurable(
 			absoluteParent,
-			true,
+			create,
 			owneronly.DirectoryOwnerControlled,
 			"config directory",
 		)
