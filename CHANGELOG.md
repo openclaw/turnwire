@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the signed revocation certificate when inspecting a plan after key deletion.
+
 - Make file logging opt-in for the launchd example so tunnel output never defaults to a shared temporary directory.
 
 - Handle long scientific numbers in MCP request metadata and tool retry responses consistently across Go versions while preserving tool argument bytes.

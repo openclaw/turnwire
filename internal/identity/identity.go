@@ -283,7 +283,7 @@ type RevocationPlan struct {
 	revocation Revocation
 }
 
-// Certificate returns the signed public revocation evidence.
+// Certificate returns the signed public revocation evidence before or after Commit.
 func (p *RevocationPlan) Certificate() Revocation { return p.revocation }
 
 // PrepareRevocation signs a certificate without deleting the private key.
@@ -305,7 +305,7 @@ func PrepareRevocation(store *securestore.Store, name string, now time.Time) (*R
 
 // Commit deletes the key only if it still matches the prepared certificate.
 func (p *RevocationPlan) Commit() error {
-	if p == nil || p.revocation.PublicKey == "" {
+	if p == nil || p.store == nil {
 		return errors.New("identity revocation plan is unavailable")
 	}
 	current, err := p.store.Read(KeyFileName)
@@ -322,7 +322,7 @@ func (p *RevocationPlan) Commit() error {
 	if err := p.store.Delete(KeyFileName); err != nil {
 		return fmt.Errorf("delete identity key: %w", err)
 	}
-	p.revocation.PublicKey = ""
+	p.store = nil
 	return nil
 }
 

@@ -104,6 +104,12 @@ func TestRotationProvesContinuityAndRevocationDeletesKey(t *testing.T) {
 	if err := revocationPlan.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	if got := revocationPlan.Certificate(); got != revocation {
+		t.Fatal("committing revocation changed the signed certificate")
+	}
+	if err := revocationPlan.Commit(); err == nil || err.Error() != "identity revocation plan is unavailable" {
+		t.Fatalf("second revocation commit returned %v", err)
+	}
 	if revocation.PublicKey != rotated.PublicKey() || revocation.Signature == "" {
 		t.Fatalf("revocation = %#v", revocation)
 	}
