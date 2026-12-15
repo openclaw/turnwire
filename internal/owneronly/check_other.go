@@ -61,6 +61,10 @@ func RenameAt(_ *os.File, _, _ string) error {
 	return ErrUnsupported
 }
 
+func RenameExclusiveAt(_ *os.File, _, _ string) error {
+	return ErrUnsupported
+}
+
 func UnlinkAt(_ *os.File, _ string) error {
 	return ErrUnsupported
 }

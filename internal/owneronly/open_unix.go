@@ -122,6 +122,15 @@ func IsSymlinkLoop(err error) bool {
 // RenameAt atomically renames one entry within a held directory, replacing a
 // destination entry according to the host rename(2) semantics.
 func RenameAt(directory *os.File, oldName, newName string) error {
+	return renameAt(directory, oldName, newName, unix.Renameat)
+}
+
+// RenameExclusiveAt publishes an entry only when the destination is absent.
+func RenameExclusiveAt(directory *os.File, oldName, newName string) error {
+	return renameAt(directory, oldName, newName, renameExclusive)
+}
+
+func renameAt(directory *os.File, oldName, newName string, rename func(int, string, int, string) error) error {
 	if directory == nil {
 		return unix.EBADF
 	}
@@ -131,7 +140,7 @@ func RenameAt(directory *os.File, oldName, newName string) error {
 	if err := validateEntryName(newName); err != nil {
 		return err
 	}
-	return unix.Renameat(int(directory.Fd()), oldName, int(directory.Fd()), newName)
+	return rename(int(directory.Fd()), oldName, int(directory.Fd()), newName)
 }
 
 // UnlinkAt removes one non-directory entry within a held directory.

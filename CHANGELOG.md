@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish new immutable keys and approval records atomically so interrupted writes cannot leave partial values at their final names.
+
 - Require existing audit history and its key when serving, diagnosing, or exporting an initialized endpoint.
 
 - Reject truncated audit keys before opening an AES-256 audit log.
