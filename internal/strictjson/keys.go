@@ -13,6 +13,28 @@ import (
 // while decoding. Case-folded aliases count as duplicates because struct field
 // matching is case-insensitive. Keys in separate objects remain independent.
 func ValidateUniqueKeys(data []byte) error {
+	return validateKeys(data, foldKey)
+}
+
+// ValidateExactKeys rejects repeated decoded object names while preserving
+// case-sensitive dictionary keys, including keys in MCP metadata.
+func ValidateExactKeys(data []byte) error {
+	return validateKeys(data, func(name string) string { return name })
+}
+
+func foldKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		for {
+			next := unicode.SimpleFold(r)
+			if next <= r {
+				return next
+			}
+			r = next
+		}
+	}, name)
+}
+
+func validateKeys(data []byte, normalize func(string) string) error {
 	// Validate syntax first, including encoding/json's maximum nesting depth,
 	// before recursively traversing untrusted values.
 	if !json.Valid(data) {
@@ -20,7 +42,7 @@ func ValidateUniqueKeys(data []byte) error {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	if err := uniqueValue(decoder); err != nil {
+	if err := uniqueValue(decoder, normalize); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
@@ -29,7 +51,7 @@ func ValidateUniqueKeys(data []byte) error {
 	return nil
 }
 
-func uniqueValue(decoder *json.Decoder) error {
+func uniqueValue(decoder *json.Decoder, normalize func(string) string) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -46,20 +68,12 @@ func uniqueValue(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("JSON object key is not a string")
 			}
-			folded := strings.Map(func(r rune) rune {
-				for {
-					next := unicode.SimpleFold(r)
-					if next <= r {
-						return next
-					}
-					r = next
-				}
-			}, name)
-			if seen[folded] {
+			name = normalize(name)
+			if seen[name] {
 				return errors.New("JSON object contains duplicate keys")
 			}
-			seen[folded] = true
-			if err := uniqueValue(decoder); err != nil {
+			seen[name] = true
+			if err := uniqueValue(decoder, normalize); err != nil {
 				return err
 			}
 		}
@@ -67,7 +81,7 @@ func uniqueValue(decoder *json.Decoder) error {
 		return err
 	case json.Delim('['):
 		for decoder.More() {
-			if err := uniqueValue(decoder); err != nil {
+			if err := uniqueValue(decoder, normalize); err != nil {
 				return err
 			}
 		}

@@ -15,6 +15,24 @@ import (
 	"github.com/openclaw/turnwire/internal/mailbox"
 )
 
+func TestFrameRejectsDuplicateDecodedKeys(t *testing.T) {
+	for _, input := range []string{
+		`{"params":{"arguments":{"envelope":{"destination":"other","destination":"work"}}}}`,
+		`{"params":{"arguments":{"acknowledgement":{"source":"other","\u0073ource":"work"}}}}`,
+		`{"nested":[{"id":1,"id":2}]}`,
+	} {
+		reader := newBoundedFrameReadCloser(strings.NewReader(input+"\n"), len(input))
+		if _, err := io.ReadAll(reader); err == nil {
+			t.Errorf("accepted ambiguous frame %s", input)
+		}
+	}
+	input := `{"_meta":{"key":1,"Key":2},"items":[{"id":1},{"id":2}]}`
+	reader := newBoundedFrameReadCloser(strings.NewReader(input+"\n"), len(input))
+	if _, err := io.ReadAll(reader); err != nil {
+		t.Fatalf("reading distinct keys: %v", err)
+	}
+}
+
 func TestFrameByteLimit(t *testing.T) {
 	got, err := frameByteLimit(10)
 	if err != nil {

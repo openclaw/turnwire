@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject MCP frames with repeated JSON object keys before interpreting a signed transfer or recording its receipt.
+
 - Refuse to serve a transfer journal under a different local endpoint name, including when the original signing key is still installed.
 
 - Reject damaged approval records with invalid directions or endpoint names before displaying the message or granting approval.
