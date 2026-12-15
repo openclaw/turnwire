@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"reflect"
@@ -69,6 +70,43 @@ func TestDerivedTransportLimitBoundsOutstandingCalls(t *testing.T) {
 		t.Fatalf("state = pending %d responding %d, want %d/0", pending, responding, limit)
 	}
 	assertBusyOutput(t, []byte(output.String()), mustID(t, float64(limit+1)))
+}
+
+func TestLargeIntegerRequestIDsRemainDistinct(t *testing.T) {
+	const first = "9007199254740992"
+	const second = "9007199254740993"
+	const overloaded = "9223372036854775807"
+	frame := func(id string) string { return `{"jsonrpc":"2.0","method":"ping","id":` + id + "}\n" }
+	output := &lockedWriteCloser{}
+	stream := newStaticLimitedStream(frame(first)+frame(second)+frame(overloaded), output, 2)
+	t.Cleanup(func() { _ = stream.Close() })
+	a := mustReadOneMessage(t, stream).(*jsonrpc.Request)
+	b := mustReadOneMessage(t, stream).(*jsonrpc.Request)
+	if _, err := readStreamFrame(stream); !errors.Is(err, io.EOF) {
+		t.Fatalf("after busy response: %v", err)
+	}
+	// Complete in reverse order so each response must retire its own slot.
+	for _, call := range []*jsonrpc.Request{b, a} {
+		if err := writeResponse(stream, call.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decoder := json.NewDecoder(strings.NewReader(output.String()))
+	for _, want := range []string{overloaded, second, first} {
+		var response struct {
+			ID json.RawMessage `json:"id"`
+		}
+		if err := decoder.Decode(&response); err != nil {
+			t.Fatal(err)
+		}
+		if string(response.ID) != want {
+			t.Fatalf("response ID = %s, want %s", response.ID, want)
+		}
+	}
+	pending, responding := limiterCounts(stream)
+	if pending != 0 || responding != 0 {
+		t.Fatalf("retained %d pending, %d responding", pending, responding)
+	}
 }
 
 func TestImmediateRequestIDReuseBeforeResponseWriteReturns(t *testing.T) {
@@ -660,13 +698,9 @@ func batchFrame(t *testing.T, messages ...jsonrpc.Message) string {
 
 func mustID(t *testing.T, raw any) jsonrpc.ID {
 	t.Helper()
-	switch value := raw.(type) {
-	case int:
-		raw = float64(value)
-	case int32:
-		raw = float64(value)
-	case int64:
-		raw = float64(value)
+	switch raw.(type) {
+	case int, int32, int64:
+		raw = json.Number(fmt.Sprint(raw))
 	}
 	id, err := jsonrpc.MakeID(raw)
 	if err != nil {

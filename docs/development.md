@@ -6,8 +6,10 @@ with `gofmt`. Run `python3 -I scripts/smoke.py ./turnwire` to exercise the built
 CLI and two MCP endpoints against a synthetic loopback guard without credentials.
 CI runs this proof on macOS and Linux with both supported Go series.
 
-The MCP SDK remains at v1.8.0: v1.9.0 suppresses cancelled-call responses before
-the bounded stdio stream can retire their admission slots. Keep
+The MCP SDK is pinned to upstream commit `95591a767677` to preserve signed 64-bit
+integer request IDs during dispatch, response, and cancellation. Versions
+v1.9.0 and v1.9.1 suppress cancelled-call responses before the bounded stdio
+stream can retire their admission slots. Keep
 `TestCancelledSDKCallsReleaseAdmission` passing when upgrading the SDK, including
 cancellations before dispatch and handlers that finish after cancellation.
 

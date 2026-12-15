@@ -3,7 +3,7 @@ module github.com/openclaw/turnwire
 go 1.26.0
 
 require (
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.8.1-0.20261015154823-95591a767677
 	golang.org/x/sys v0.51.0
 )
 

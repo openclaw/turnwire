@@ -60,7 +60,7 @@ func TestCancelledSDKCallsReleaseAdmission(t *testing.T) {
 		}
 	}
 	for i := 1; i <= 8; i++ {
-		id := mustID(t, i)
+		id := mustID(t, int64(1<<53)+int64(i))
 		write(&jsonrpc.Request{ID: id, Method: "tools/call", Params: json.RawMessage(`{"name":"send_message","arguments":{"destination":"peer","text":"hello","request_id":"cancel-test"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}`)})
 		select {
 		case <-channel.started:
