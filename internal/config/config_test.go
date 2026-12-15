@@ -199,3 +199,22 @@ func TestLoadPreservesExactConfigText(t *testing.T) {
 		t.Fatalf("valid single alias and surrogate pair: %q, %v", cfg.Guard.Policy, err)
 	}
 }
+
+func TestLoadRequiresAnObjectForExplicitConfiguration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	for _, input := range []string{"null", "true", "[]", "42"} {
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path); err == nil {
+			t.Errorf("non-object config %q loaded as defaults", input)
+		}
+	}
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil || cfg.Identity.Name != Default().Identity.Name {
+		t.Fatalf("empty object overlay: %v", err)
+	}
+}

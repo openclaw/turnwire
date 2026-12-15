@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require an explicit config document to be a JSON object. An empty object still selects defaults.
+
 - Reject invalid UTF-8 and unpaired surrogate escapes in configuration instead of silently changing policy text.
 
 - Reject duplicate config fields, including case or escape variants, before they can override the endpoint identity, policy or limits.

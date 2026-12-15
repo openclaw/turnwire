@@ -135,6 +135,9 @@ func loadOpened(f *os.File, err error, allowMissing bool) (Config, error) {
 	if err := requireEOF(decoder); err != nil {
 		return Config{}, err
 	}
+	if document[0] != '{' {
+		return Config{}, errors.New("decode config file: expected an object")
+	}
 	if err := strictjson.ValidateText(document); err != nil {
 		return Config{}, fmt.Errorf("decode config file: %w", err)
 	}
