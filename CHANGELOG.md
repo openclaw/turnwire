@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document how to retry a local approval after its grant was published but syncing the approvals directory failed.
+
 - Close mailbox budget stores when the last worker exits, even if the caller stopped waiting for shutdown.
 
 - Clarify how to check an identity rotation or revocation after writing its status fails.

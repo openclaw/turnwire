@@ -157,6 +157,14 @@ Retrying reruns deterministic and model guards. Once the message requires local 
 including extra JSON values, invalid text encoding, unknown fields, and duplicate
 JSON keys (including case aliases and escaped spellings).
 
+If `turnwire approve` reports `stored value published without a successful directory sync`,
+the grant is already visible. Another process can use it even though the command
+returned an error. Its durability across power loss is uncertain. After resolving
+the storage error, run `turnwire approve MESSAGE_ID` again for the same message.
+Check the displayed direction, peers and body before confirming. A successful
+repeat syncs the approvals directory and accepts the matching grant. Then retry
+the original tool call.
+
 A released envelope keeps the timestamp of its original proposal. Time spent
 waiting for local approval counts toward the receiving endpoint's
 `max_message_age`, including on the first delivery attempt.
