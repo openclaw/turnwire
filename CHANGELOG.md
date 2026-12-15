@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve all 64 bits of signed audit sequences and inbox cursors in MCP tool arguments and structured results, including values above 2^53.
+
 - Record a failed guard call when a provider returns identifiers that cannot be saved as audit evidence.
 
 - Preserve distinct integer MCP request IDs above 2^53 through admission, cancellation, and replies, including server-busy errors. Equivalent decimal and exponent spellings address the same request.

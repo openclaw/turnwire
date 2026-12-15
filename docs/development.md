@@ -14,6 +14,8 @@ v1.9.0 and v1.9.1 suppress cancelled-call responses before the bounded stdio
 stream can retire their admission slots. Keep
 `TestCancelledSDKCallsReleaseAdmission` passing when upgrading the SDK, including
 cancellations before dispatch and handlers that finish after cancellation.
+Mailbox tools use the SDK's raw handler registration with the same inferred
+schemas so schema validation preserves integer sequences in signed data.
 
 Use the latest patch release of a supported Go series. CI also checks reachable
 vulnerabilities on Linux for both series with

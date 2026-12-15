@@ -13,45 +13,56 @@ var errRequestID = errors.New("numeric MCP request ID must be an exact signed 64
 // The SDK preserves decimal int64 literals but falls back to float64 on a
 // decimal point or exponent. Resolve the JSON number without rounding first.
 func canonicalIntegerID(raw []byte) (string, error) {
-	number := string(raw)
-	if n, err := strconv.ParseInt(number, 10, 64); err == nil {
-		return strconv.FormatInt(n, 10), nil
+	digits, ok := decimalInteger(string(raw))
+	if ok {
+		if _, err := strconv.ParseInt(digits, 10, 64); err == nil {
+			return digits, nil
+		}
+	}
+	return "", errRequestID
+}
+
+// decimalInteger resolves an already validated JSON number without a float or
+// an unbounded power of ten. The caller selects its signed or unsigned range.
+func decimalInteger(number string) (string, bool) {
+	if !strings.ContainsAny(number, ".eE") {
+		if number == "-0" {
+			return "0", true
+		}
+		return number, len(number) <= 21
 	}
 	mantissa, exponentText, hasExponent := strings.Cut(strings.ToLower(number), "e")
 	negative := strings.HasPrefix(mantissa, "-")
 	whole, fraction, _ := strings.Cut(strings.TrimPrefix(mantissa, "-"), ".")
 	digits := strings.TrimLeft(whole+fraction, "0")
 	if digits == "" {
-		return "0", nil
+		return "0", true
 	}
 	var exponent int64
 	if hasExponent {
 		var err error
 		exponent, err = strconv.ParseInt(exponentText, 10, 64)
-		if err != nil || exponent > int64(len(raw))+19 || exponent < -int64(len(raw)) {
-			return "", errRequestID
+		if err != nil || exponent > int64(len(number))+20 || exponent < -int64(len(number)) {
+			return "", false
 		}
 	}
 	shift := int(exponent) - len(fraction)
 	if shift < 0 {
 		keep := len(digits) + shift
 		if keep <= 0 || strings.Trim(digits[keep:], "0") != "" {
-			return "", errRequestID
+			return "", false
 		}
 		digits = digits[:keep]
 	} else {
-		if len(digits)+shift > 19 {
-			return "", errRequestID
+		if len(digits)+shift > 20 {
+			return "", false
 		}
 		digits += strings.Repeat("0", shift)
 	}
 	if negative {
 		digits = "-" + digits
 	}
-	if _, err := strconv.ParseInt(digits, 10, 64); err != nil {
-		return "", errRequestID
-	}
-	return digits, nil
+	return digits, true
 }
 
 type wireField struct{ start, end int }

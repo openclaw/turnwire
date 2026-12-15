@@ -56,7 +56,7 @@ func New(channel Channel, version string) *mcp.Server {
 
 	nonDestructive := false
 	openWorld := true
-	mcp.AddTool(server, &mcp.Tool{
+	addMailboxTool(server, &mcp.Tool{
 		Name:        "send_message",
 		Title:       "Send message",
 		Description: "Guard and sign text for one configured peer. Transfer only a returned released envelope; review_required needs local CLI approval.",
@@ -67,62 +67,34 @@ func New(channel Channel, version string) *mcp.Server {
 			IdempotentHint:  false,
 			OpenWorldHint:   &openWorld,
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mailbox.SendInput) (*mcp.CallToolResult, mailbox.SendOutput, error) {
-		output, err := channel.Send(ctx, input)
-		if err != nil {
-			return nil, mailbox.SendOutput{}, publicToolError(err)
-		}
-		return structuredResult(), output, nil
-	})
+	}, channel.Send)
 
-	mcp.AddTool(server, &mcp.Tool{
+	addMailboxTool(server, &mcp.Tool{
 		Name: "receive_message", Title: "Receive message",
 		Description: "Verify a configured peer's signature, run the inbound guards, and commit the accepted message. Return a signed acknowledgement.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &openWorld},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mailbox.ReceiveInput) (*mcp.CallToolResult, mailbox.ReceiveOutput, error) {
-		output, err := channel.Receive(ctx, input)
-		if err != nil {
-			return nil, mailbox.ReceiveOutput{}, publicToolError(err)
-		}
-		return structuredResult(), output, nil
-	})
+	}, channel.Receive)
 
-	mcp.AddTool(server, &mcp.Tool{
+	addMailboxTool(server, &mcp.Tool{
 		Name: "confirm_delivery", Title: "Confirm delivery",
 		Description: "Verify and record the destination peer's signed acknowledgement for a released message.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &openWorld},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mailbox.ConfirmInput) (*mcp.CallToolResult, mailbox.ConfirmOutput, error) {
-		output, err := channel.Confirm(ctx, input)
-		if err != nil {
-			return nil, mailbox.ConfirmOutput{}, publicToolError(err)
-		}
-		return structuredResult(), output, nil
-	})
+	}, channel.Confirm)
 
-	mcp.AddTool(server, &mcp.Tool{
+	addMailboxTool(server, &mcp.Tool{
 		Name: "list_messages", Title: "List messages",
 		Description: "Read guard-accepted messages from this endpoint's inbox. Every read is audited.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &openWorld},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mailbox.InboxInput) (*mcp.CallToolResult, mailbox.InboxOutput, error) {
-		output, err := channel.Inbox(ctx, input)
-		if err != nil {
-			return nil, mailbox.InboxOutput{}, publicToolError(err)
-		}
-		return structuredResult(), output, nil
-	})
+	}, channel.Inbox)
 
 	type checkpointInput struct{}
 	closedWorld := false
-	mcp.AddTool(server, &mcp.Tool{
+	addMailboxTool(server, &mcp.Tool{
 		Name: "audit_checkpoint", Title: "Audit checkpoint",
 		Description: "Return a signed checkpoint of the current local audit-chain head for independent storage and reconciliation.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &closedWorld},
-	}, func(_ context.Context, _ *mcp.CallToolRequest, _ checkpointInput) (*mcp.CallToolResult, identity.Checkpoint, error) {
-		output, err := channel.Checkpoint()
-		if err != nil {
-			return nil, identity.Checkpoint{}, publicToolError(err)
-		}
-		return structuredResult(), output, nil
+	}, func(context.Context, checkpointInput) (identity.Checkpoint, error) {
+		return channel.Checkpoint()
 	})
 
 	return server
