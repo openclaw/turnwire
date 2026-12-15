@@ -126,9 +126,6 @@ func (s *Store) SavePending(pending Pending) error {
 		if !securestore.Fits([]byte(pending.Body)) {
 			return errors.New("pending approval body does not fit after JSON escaping")
 		}
-		if err := s.writeSpilledBody(pending); err != nil {
-			return err
-		}
 		spilled := pending
 		spilled.Body = ""
 		spilled.BodyExternal = true
@@ -138,6 +135,9 @@ func (s *Store) SavePending(pending Pending) error {
 		}
 		if !securestore.Fits(record) {
 			return errors.New("pending approval body does not fit after JSON escaping")
+		}
+		if err := s.writeSpilledBody(pending); err != nil {
+			return err
 		}
 	}
 	return s.storePending(pending.MessageID, record, pending)

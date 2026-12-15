@@ -110,3 +110,31 @@ func TestSpilledPendingRecoversBodyOnlyWriteAndReopens(t *testing.T) {
 		t.Fatalf("approval = %v, %v", ok, err)
 	}
 }
+
+func TestRejectOversizedPendingMetadataBeforeSpilling(t *testing.T) {
+	dir := testutil.PrivateTempDir(t)
+	store, err := Open(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	valid := spilledPending()
+	rejected := valid
+	rejected.Body = "first body"
+	rejected.BodySHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(rejected.Body)))
+	rejected.ReasonCode = strings.Repeat("x", 2<<20)
+	if err := store.SavePending(rejected); err == nil {
+		t.Fatal("saved oversized pending metadata")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "approvals", valid.MessageID+".body")); !os.IsNotExist(err) {
+		t.Errorf("rejected metadata left a body sidecar: %v", err)
+	}
+	if err := store.SavePending(valid); err != nil {
+		t.Fatalf("save valid review after rejecting oversized metadata: %v", err)
+	}
+	got, err := store.Pending(valid.MessageID)
+	if err != nil || got != valid {
+		t.Fatalf("valid pending review did not round trip: %v", err)
+	}
+}

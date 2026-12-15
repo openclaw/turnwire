@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject oversized pending review metadata before storing its body so a later valid review can reuse the message ID.
+
 - Accept trailing JSON whitespace in valid MCP frames, including the last frame at EOF.
 
 - Preserve the signed revocation certificate when inspecting a plan after key deletion.
