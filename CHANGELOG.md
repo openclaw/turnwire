@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enforce the expiry of signed envelopes and receipts even at the largest supported message age.
+
 - Clarify how the receiver handles an envelope retried after denial or acceptance.
 
 - Fail closed before opening a path when owner-only no-follow opens are unsupported.

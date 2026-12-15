@@ -240,7 +240,7 @@ func (s *Service) freshTimestamp(value string) bool {
 		return false
 	}
 	now := s.now()
-	return !stamp.After(now.Add(5*time.Minute)) && now.Sub(stamp) <= s.maxMessageAge
+	return !stamp.Before(now.Add(-s.maxMessageAge)) && !stamp.After(now.Add(5*time.Minute))
 }
 
 func (s *Service) appendEvent(exchangeID, requestID, conversationID, eventType, status, errorCode, text string, details map[string]string) (audit.Entry, error) {

@@ -3,6 +3,7 @@ package mailbox
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -127,6 +128,54 @@ func TestClockRollbackCannotJoinTwoDisjointFreshnessWindows(t *testing.T) {
 			}
 			if !errors.Is(err, ErrUnauthorized) {
 				t.Fatalf("admitted signed input outside both windows: %v", err)
+			}
+		})
+	}
+}
+
+func TestMaximumMessageAgeBoundsSignedTransfers(t *testing.T) {
+	allow := &fakeGuard{verdict: guard.Verdict{Decision: guard.DecisionAllow, ReasonCode: "allowed"}}
+	sender := newEndpoint(t, "sender", nil, allow)
+	receiver := newEndpoint(t, "receiver", map[string]string{"sender": sender.signer.PublicKey()}, allow)
+	sender.service.peers = map[string]string{"receiver": receiver.signer.PublicKey()}
+	ctx := context.Background()
+	sent, err := sender.service.Send(ctx, SendInput{Destination: "receiver", Text: "Meeting at noon."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	received, err := receiver.service.Receive(ctx, ReceiveInput{Envelope: *sent.Envelope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		service *Service
+		stamp   string
+		retry   func() error
+	}{
+		{"receive", receiver.service, sent.Envelope.CreatedAt, func() error {
+			_, err := receiver.service.Receive(ctx, ReceiveInput{Envelope: *sent.Envelope})
+			return err
+		}},
+		{"confirm", sender.service, received.Acknowledgement.ReceivedAt, func() error {
+			_, err := sender.service.Confirm(ctx, ConfirmInput{Acknowledgement: *received.Acknowledgement})
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stamp, err := time.Parse(time.RFC3339Nano, tc.stamp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.service.maxMessageAge = math.MaxInt64
+			now := stamp.Add(tc.service.maxMessageAge)
+			tc.service.now = func() time.Time { return now }
+			if err := tc.retry(); err != nil {
+				t.Fatalf("at the age limit: %v", err)
+			}
+			now = now.Add(time.Nanosecond)
+			if err := tc.retry(); !errors.Is(err, ErrUnauthorized) {
+				t.Fatalf("one nanosecond beyond the age limit: got %v, want ErrUnauthorized", err)
 			}
 		})
 	}
