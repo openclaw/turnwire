@@ -51,6 +51,24 @@ func TestSavePendingSpillsBodyThatExceedsStoreAfterEscaping(t *testing.T) {
 		t.Fatalf("conflict clobbered body: len=%d err=%v", len(loaded.Body), err)
 	}
 
+	binding := pending.Binding()
+	other := binding
+	other.Destination = "elsewhere"
+	if _, err := store.PendingFor(other); err == nil {
+		t.Fatal("accepted a different binding")
+	}
+	if err := os.Remove(filepath.Join(dir, "approvals", pending.MessageID+".body")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.PendingFor(binding); err == nil {
+		t.Fatal("treated a missing spilled body as an absent review")
+	}
+	absent := binding
+	absent.MessageID = "never-submitted"
+	if record, err := store.PendingFor(absent); err != nil || record != nil {
+		t.Fatalf("absent pending record: %v, %v", record, err)
+	}
+
 	inline := pending
 	inline.MessageID = "message-2"
 	inline.Body = strings.Repeat("a", 400_000)
