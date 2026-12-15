@@ -79,11 +79,22 @@ func (s *Signer) Sign(value any) (string, error) {
 	return base64.RawStdEncoding.EncodeToString(ed25519.Sign(s.privateKey, canonical)), nil
 }
 
+// ParsePublicKey accepts the unique unpadded base64 spelling emitted by PublicKey.
+func ParsePublicKey(text string) (ed25519.PublicKey, error) {
+	if len(text) == base64.RawStdEncoding.EncodedLen(ed25519.PublicKeySize) {
+		key, err := base64.RawStdEncoding.Strict().DecodeString(text)
+		if err == nil && len(key) == ed25519.PublicKeySize {
+			return key, nil
+		}
+	}
+	return nil, errors.New("peer public key is invalid")
+}
+
 // Verify verifies raw-base64 Ed25519 bytes over canonical JSON.
 func Verify(publicKeyText string, value any, signatureText string) error {
-	publicKey, err := base64.RawStdEncoding.DecodeString(publicKeyText)
-	if err != nil || len(publicKey) != ed25519.PublicKeySize {
-		return errors.New("peer public key is invalid")
+	publicKey, err := ParsePublicKey(publicKeyText)
+	if err != nil {
+		return err
 	}
 	// The signature text is part of the envelope's replay and receipt hash.
 	// Require the one spelling emitted by Sign, including zero trailing bits.

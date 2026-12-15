@@ -3,8 +3,6 @@ package config
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/openclaw/turnwire/internal/identifier"
+	"github.com/openclaw/turnwire/internal/identity"
 
 	"github.com/openclaw/turnwire/internal/audit"
 )
@@ -266,8 +265,7 @@ func (c Config) Validate() error {
 			return errors.New("config.identity.peers contains a duplicate peer name")
 		}
 		seenPeers[peer.Name] = struct{}{}
-		key, err := base64.RawStdEncoding.DecodeString(peer.PublicKey)
-		if err != nil || len(key) != ed25519.PublicKeySize {
+		if _, err := identity.ParsePublicKey(peer.PublicKey); err != nil {
 			return fmt.Errorf("config.identity.peers public key for %q is invalid", peer.Name)
 		}
 	}

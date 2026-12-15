@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the canonical public key in peer pins and rotation certificates. For a previously hand-edited pin with an alternate base64 spelling, verify the peer identity independently and replace the pin with its unpadded public key.
+
 - Apply the MCP output-frame limit to overload replies that echo a request ID.
 
 - Publish concurrent inbox acceptances in audit sequence order so paginated readers can see every message.

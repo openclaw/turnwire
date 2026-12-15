@@ -103,3 +103,28 @@ func TestRotationProvesContinuityAndRevocationDeletesKey(t *testing.T) {
 		t.Fatalf("load revoked identity error = %v", err)
 	}
 }
+
+func TestRotationRejectsAnotherEncodingOfThePinnedKey(t *testing.T) {
+	signer, err := LoadOrCreate(filepath.Join(t.TempDir(), "identity"), "work", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := signer.PublicKey()
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	last := len(key) - 1
+	for _, alias := range []string{key + "\n", key[:last] + string(alphabet[strings.IndexByte(alphabet, key[last])|1])} {
+		unsigned := unsignedRotation{"work", key, alias, time.Unix(2, 0).UTC().Format(time.RFC3339Nano)}
+		previous, err := signer.Sign(unsigned)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := signer.Sign(countersignedRotation{unsigned, previous})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rotation := Rotation{unsigned.Identity, key, alias, unsigned.CreatedAt, previous, next}
+		if err := VerifyRotation(rotation, "work", key); err == nil {
+			t.Error("accepted a signed rotation to the same public key")
+		}
+	}
+}

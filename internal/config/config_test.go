@@ -89,6 +89,12 @@ func TestPeerKeysAreNamedUniqueEd25519Keys(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	canonical := cfg.Identity.Peers[0].PublicKey
+	cfg.Identity.Peers[0].PublicKey = canonical + "\n"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("accepted an alternate spelling of a peer key")
+	}
+	cfg.Identity.Peers[0].PublicKey = canonical
 	cfg.Identity.Peers = append(cfg.Identity.Peers, cfg.Identity.Peers[0])
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("duplicate peer accepted")
