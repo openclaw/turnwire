@@ -130,6 +130,11 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool, 
 	}()
 
 	if identityEntry != "" {
+		// Serialize initializers before either can publish the final journal name.
+		// The owned directory descriptor releases this lock on close.
+		if err := lockFile(directory); err != nil {
+			return nil, fmt.Errorf("lock endpoint initialization: %w", err)
+		}
 		established, err := owneronly.EntryExistsAt(directory, identityEntry)
 		if err != nil {
 			return nil, fmt.Errorf("inspect endpoint identity: %w", err)
@@ -137,7 +142,7 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool, 
 		create = !established
 	}
 	path := filepath.Join(dir, FileName)
-	file, fileCreated, err := openAuditFile(directory, true, create)
+	file, _, err := openAuditFile(directory, true, create)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +159,15 @@ func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool, 
 	if err != nil {
 		return closeOnError(fmt.Errorf("inspect audit file: %w", err))
 	}
-	aead, err := loadAuditCipher(directory, create && (fileCreated || fileInfo.Size() == 0))
+	createKey := create && fileInfo.Size() == 0
+	if createKey && identityEntry != "" {
+		established, err := owneronly.EntryExistsAt(directory, identityEntry)
+		if err != nil {
+			return closeOnError(fmt.Errorf("inspect locked endpoint identity: %w", err))
+		}
+		createKey = !established
+	}
+	aead, err := loadAuditCipher(directory, createKey)
 	if err != nil {
 		return closeOnError(fmt.Errorf("load audit encryption key: %w", err))
 	}

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep initial history and encryption-key creation bound to the directory where init checked for an existing identity.
+- Serialize endpoint initializers and keep initial history and key creation bound to the held directory. A creator cannot replace a missing key after another writer has populated the journal.
 
 - Allow indexed reads of already verified historical audit records whose physical line length exactly equals the scanner limit.
 
