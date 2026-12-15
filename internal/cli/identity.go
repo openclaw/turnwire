@@ -245,34 +245,35 @@ func runCheckpoint(args []string, opts options, stdout io.Writer) error {
 	if len(args) != 0 {
 		return usageError("checkpoint accepts no arguments")
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	auditDir, err := resolveAuditDir(cfg, opts.dataDir)
-	if err != nil {
-		return err
-	}
-	log, err := audit.OpenExistingWithQuota(auditDir, cfg.Limits.MaxAuditBytes)
+	cfg, _, log, err := openIdentityOperation(opts)
 	if err != nil {
 		return err
 	}
 	defer log.Close()
-	signer, err := identity.LoadOrCreate(auditDir, cfg.Identity.Name, false)
-	if err != nil {
-		return err
-	}
-	seq, head, err := log.Head()
-	if err != nil {
-		return err
-	}
-	deployment, err := attestation.Measure(cfg, signer.PublicKey())
-	if err != nil {
-		return err
-	}
-	checkpoint, err := signer.Checkpoint(seq, head, deployment.Digest, time.Now())
+	checkpoint, err := signAuditHead(log, cfg)
 	if err != nil {
 		return err
 	}
 	return writeJSONOutput(stdout, checkpoint)
+}
+
+func signAuditHead(log *audit.Log, cfg config.Config) (identity.Checkpoint, error) {
+	store, err := log.OpenState()
+	if err != nil {
+		return identity.Checkpoint{}, err
+	}
+	defer store.Close()
+	signer, err := identity.LoadState(store, cfg.Identity.Name, false)
+	if err != nil {
+		return identity.Checkpoint{}, err
+	}
+	seq, head, err := log.Head()
+	if err != nil {
+		return identity.Checkpoint{}, err
+	}
+	deployment, err := attestation.Measure(cfg, signer.PublicKey())
+	if err != nil {
+		return identity.Checkpoint{}, err
+	}
+	return signer.Checkpoint(seq, head, deployment.Digest, time.Now())
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sign standalone checkpoints using the identity in the locked audit directory even if another directory replaces its configured pathname.
+
 - Report the genesis hash for an empty verified audit log so it agrees with the signed checkpoint.
 
 - Reject ambiguous or malformed JSON in peer rotation certificates before replacing the pinned key.
