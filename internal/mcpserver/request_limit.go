@@ -172,6 +172,10 @@ func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, []*jsonrpc.Resp
 	if budgetErr != nil || !allowed {
 		return nil, nil, errRequestBudgetExhausted
 	}
+	frame, err := normalizeFrameIDs(frame)
+	if err != nil {
+		return nil, nil, err
+	}
 	message, decoded, err := decodeJSONRPCFrame(frame)
 	if err != nil {
 		return nil, nil, err

@@ -7,7 +7,9 @@ CLI and two MCP endpoints against a synthetic loopback guard without credentials
 CI runs this proof on macOS and Linux with both supported Go series.
 
 The MCP SDK is pinned to upstream commit `95591a767677` to preserve signed 64-bit
-integer request IDs during dispatch, response, and cancellation. Versions
+integer request IDs during dispatch, response, and cancellation. The stdio
+transport normalizes exact integers written with decimals or exponents before
+SDK decoding and rejects numeric IDs outside that range. Versions
 v1.9.0 and v1.9.1 suppress cancelled-call responses before the bounded stdio
 stream can retire their admission slots. Keep
 `TestCancelledSDKCallsReleaseAdmission` passing when upgrading the SDK, including

@@ -78,7 +78,7 @@ func TestLargeIntegerRequestIDsRemainDistinct(t *testing.T) {
 	const overloaded = "9223372036854775807"
 	frame := func(id string) string { return `{"jsonrpc":"2.0","method":"ping","id":` + id + "}\n" }
 	output := &lockedWriteCloser{}
-	stream := newStaticLimitedStream(frame(first)+frame(second)+frame(overloaded), output, 2)
+	stream := newStaticLimitedStream(frame(first)+frame(second+"e0")+frame(overloaded+".000"), output, 2)
 	t.Cleanup(func() { _ = stream.Close() })
 	a := mustReadOneMessage(t, stream).(*jsonrpc.Request)
 	b := mustReadOneMessage(t, stream).(*jsonrpc.Request)
