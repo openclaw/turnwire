@@ -843,6 +843,18 @@ func TestOpenWithQuotaRejectsNonPositiveLimitBeforeCreatingStorage(t *testing.T)
 	}
 }
 
+func assertOpenStateError(t *testing.T, log *Log, want error) {
+	t.Helper()
+	store, err := log.OpenState()
+	if store != nil {
+		_ = store.Close()
+		t.Fatalf("OpenState() returned a store, want nil and %v", want)
+	}
+	if !errors.Is(err, want) {
+		t.Fatalf("OpenState() error = %v, want %v", err, want)
+	}
+}
+
 func TestClosedLogRejectsOperations(t *testing.T) {
 	log, err := Open(filepath.Join(testutil.PrivateTempDir(t), "audit"))
 	if err != nil {
@@ -855,6 +867,7 @@ func TestClosedLogRejectsOperations(t *testing.T) {
 	if err := log.Close(); err != nil {
 		t.Fatal(err)
 	}
+	assertOpenStateError(t, log, ErrClosed)
 	if _, err := log.Append(testEvent("event-1", "text")); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Append() error = %v, want ErrClosed", err)
 	}
@@ -976,6 +989,7 @@ func TestWriteOrSyncUncertaintyPoisonsHandleUntilVerifiedReopen(t *testing.T) {
 				t.Fatal("Scan visited page-cache data after uncertain durability")
 			}
 			assertUncertain("Verify", log.Verify())
+			assertOpenStateError(t, log, ErrUncertainDurability)
 			_, err = log.AliasesPath(log.Path())
 			assertUncertain("AliasesPath", err)
 			directory, _, err := openAuditDirectory(dir, false)
