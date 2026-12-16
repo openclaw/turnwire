@@ -95,6 +95,45 @@ func TestAppendReadAllPreservesExactUnicodeAndPermissions(t *testing.T) {
 	}
 }
 
+func TestAppendWithReferenceCopiesDetails(t *testing.T) {
+	log, err := Open(filepath.Join(testutil.PrivateTempDir(t), "audit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+
+	for i, details := range []map[string]string{nil, {}} {
+		event := testEvent(fmt.Sprintf("empty-%d", i), "body")
+		event.Details = details
+		entry, _, err := log.AppendWithReference(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry.Details != nil {
+			t.Fatalf("empty details %#v returned as %#v, want nil", details, entry.Details)
+		}
+	}
+
+	event := testEvent("with-details", "body")
+	event.Details = map[string]string{"step": "issued"}
+	entry, ref, err := log.AppendWithReference(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event.Details["step"] = "changed input"
+	if got := entry.Details["step"]; got != "issued" {
+		t.Fatalf("returned entry changed with input: %q", got)
+	}
+	entry.Details["step"] = "changed result"
+	stored, err := log.ReadReference(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.Details["step"]; got != "issued" {
+		t.Fatalf("stored details changed after append: %q", got)
+	}
+}
+
 func TestEntryReferencesSupportVerifiedIndexedReads(t *testing.T) {
 	log, err := Open(filepath.Join(testutil.PrivateTempDir(t), "audit"))
 	if err != nil {
