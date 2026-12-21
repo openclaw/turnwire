@@ -6,13 +6,13 @@ import (
 	"errors"
 	"io"
 	"math"
-
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/mailbox"
+	"github.com/openclaw/turnwire/internal/strictjson"
 )
 
 func TestFrameByteLimit(t *testing.T) {
@@ -106,22 +106,22 @@ func TestBoundedFrameReaderRejectsInvalidTextEncoding(t *testing.T) {
 		{
 			name:  "raw invalid UTF-8",
 			frame: []byte{'{', '"', 'x', '"', ':', '"', 0xff, '"', '}', '\n'},
-			want:  errInvalidUTF8,
+			want:  strictjson.ErrInvalidUTF8,
 		},
 		{
 			name:  "lone high surrogate",
 			frame: []byte(`{"x":"\uD800"}` + "\n"),
-			want:  errInvalidSurrogate,
+			want:  strictjson.ErrInvalidSurrogate,
 		},
 		{
 			name:  "lone low surrogate",
 			frame: []byte(`{"x":"\uDC00"}` + "\n"),
-			want:  errInvalidSurrogate,
+			want:  strictjson.ErrInvalidSurrogate,
 		},
 		{
 			name:  "mismatched surrogate pair",
 			frame: []byte(`{"x":"\uD800\u0041"}` + "\n"),
-			want:  errInvalidSurrogate,
+			want:  strictjson.ErrInvalidSurrogate,
 		},
 	}
 
@@ -175,12 +175,12 @@ func TestRunRejectsInvalidFrameBeforeSDKDecode(t *testing.T) {
 		{
 			name:  "invalid raw UTF-8",
 			frame: []byte{'{', '"', 'j', 's', 'o', 'n', 'r', 'p', 'c', '"', ':', '"', '2', '.', '0', '"', ',', '"', 'x', '"', ':', '"', 0xff, '"', '}', '\n'},
-			want:  errInvalidUTF8,
+			want:  strictjson.ErrInvalidUTF8,
 		},
 		{
 			name:  "lone surrogate",
 			frame: []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"\uD800","version":"1"}}}` + "\n"),
-			want:  errInvalidSurrogate,
+			want:  strictjson.ErrInvalidSurrogate,
 		},
 	}
 

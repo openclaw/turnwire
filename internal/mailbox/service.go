@@ -159,10 +159,17 @@ func New(opts Options) (*Service, error) {
 	return service, nil
 }
 
-func (s *Service) isClosing() bool {
+func (s *Service) chargeRequest(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.closing
+	closing := s.closing
+	s.mu.Unlock()
+	if closing {
+		return ErrClosed
+	}
+	return takeBudget(s.requestBudget, s.now())
 }
 
 func (s *Service) Shutdown(ctx context.Context) error {
@@ -189,23 +196,20 @@ func (s *Service) Shutdown(ctx context.Context) error {
 
 func (s *Service) claim(key, binding string) (func(), *SendOutput, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closing {
-		s.mu.Unlock()
 		return nil, nil, ErrClosed
 	}
 	if record, ok := s.requests[key]; ok {
 		if record.hash != binding {
-			s.mu.Unlock()
 			return nil, nil, ErrConflict
 		}
 		if record.final {
 			output := record.output
-			s.mu.Unlock()
 			return func() {}, &output, nil
 		}
 	}
 	if existing, ok := s.active[key]; ok {
-		s.mu.Unlock()
 		if existing != binding {
 			return nil, nil, ErrConflict
 		}
@@ -215,10 +219,14 @@ func (s *Service) claim(key, binding string) (func(), *SendOutput, error) {
 	case s.semaphore <- struct{}{}:
 		s.workers.Add(1)
 		s.active[key] = binding
-		s.mu.Unlock()
-		return func() { s.mu.Lock(); delete(s.active, key); <-s.semaphore; s.mu.Unlock(); s.workers.Done() }, nil, nil
+		return func() {
+			s.mu.Lock()
+			delete(s.active, key)
+			<-s.semaphore
+			s.mu.Unlock()
+			s.workers.Done()
+		}, nil, nil
 	default:
-		s.mu.Unlock()
 		return nil, nil, ErrBusy
 	}
 }

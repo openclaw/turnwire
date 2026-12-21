@@ -2,6 +2,21 @@ package strictjson
 
 import "testing"
 
+func TestDecodeFields(t *testing.T) {
+	var cfg struct{ Name, Default string }
+	cfg.Default = "preserved"
+	if err := DecodeFields([]byte(`{"name":"☀"}`), &cfg); err != nil || cfg.Name != "☀" || cfg.Default != "preserved" {
+		t.Fatalf("overlay = %+v, %v", cfg, err)
+	}
+	for _, raw := range []string{
+		`{"name":"one","Name":"two"}`, `{"extra":true}`, `{"Name":"\ud800"}`, `{} {}`,
+	} {
+		if err := DecodeFields([]byte(raw), &cfg); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+}
+
 func TestValidateUniqueKeys(t *testing.T) {
 	for _, input := range []string{
 		`{"a":1,"a":2}`, `{"a":1,"A":2}`, `{"a":1,"\u0061":2}`,

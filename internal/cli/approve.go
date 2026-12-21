@@ -10,10 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openclaw/turnwire/internal/identifier"
-
 	"github.com/openclaw/turnwire/internal/approval"
-	"github.com/openclaw/turnwire/internal/config"
+	"github.com/openclaw/turnwire/internal/identifier"
 )
 
 func runApprove(args []string, opts options, stdin io.Reader, stdout io.Writer) error {
@@ -27,11 +25,7 @@ func runApprove(args []string, opts options, stdin io.Reader, stdout io.Writer) 
 	if len(rest) != 1 || !identifier.Valid(rest[0]) {
 		return usageError("usage: turnwire approve [--yes] MESSAGE_ID")
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	auditDir, err := resolveAuditDir(cfg, opts.dataDir)
+	_, auditDir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}

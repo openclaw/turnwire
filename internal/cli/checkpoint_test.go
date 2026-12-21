@@ -20,7 +20,7 @@ func TestLogVerifyReportsSignedCheckpointHead(t *testing.T) {
 	}
 	for _, rotate := range []bool{false, true} {
 		if rotate {
-			if err := runIdentityRotate([]string{"--force", "--output", filepath.Join(root, "rotation")}, opts, io.Discard); err != nil {
+			if err := runIdentity([]string{"rotate", "--force", "--output", filepath.Join(root, "rotation")}, opts, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 		}

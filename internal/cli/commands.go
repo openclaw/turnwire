@@ -33,18 +33,29 @@ func openWritableAudit(dir string, max int64) (*audit.Log, error) {
 	}
 	return log, nil
 }
+
 func writeJSONOutput(w io.Writer, value any) error {
 	encoder := json.NewEncoder(w)
 	encoder.SetEscapeHTML(false)
 	return encoder.Encode(value)
 }
+
+func loadEndpoint(opts options) (config.Config, string, error) {
+	cfg, err := config.Load(opts.configPath)
+	if err != nil {
+		return config.Config{}, "", err
+	}
+	dir, err := resolveAuditDir(cfg, opts.dataDir)
+	return cfg, dir, err
+}
+
 func resolveAuditDir(cfg config.Config, dataDir string) (string, error) {
 	if dataDir != "" {
 		absolute, err := filepath.Abs(dataDir)
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(filepath.Clean(absolute), "audit"), nil
+		return filepath.Join(absolute, "audit"), nil
 	}
 	if cfg.AuditDir != "" {
 		return cfg.AuditDir, nil

@@ -299,7 +299,7 @@ func TestRecoveryRejectsRevocationCheckpointFromDifferentSigner(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "revocation.json")
-	if err := runIdentityRevoke([]string{"--force", "--output", path}, opts, io.Discard); err == nil {
+	if err := runIdentity([]string{"revoke", "--force", "--output", path}, opts, io.Discard); err == nil {
 		t.Fatal("published a checkpoint signed by another key")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

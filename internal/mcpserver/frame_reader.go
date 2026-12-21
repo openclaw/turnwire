@@ -22,8 +22,6 @@ const (
 var (
 	errFrameTooLarge    = errors.New("MCP frame exceeds the configured limit")
 	errInvalidJSONFrame = errors.New("MCP frame is not exactly one complete JSON value")
-	errInvalidUTF8      = strictjson.ErrInvalidUTF8
-	errInvalidSurrogate = strictjson.ErrInvalidSurrogate
 )
 
 func frameByteLimit(maxInputBytes int) (int, error) {

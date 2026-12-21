@@ -224,7 +224,7 @@ func TestScanLogEntriesFailsWhenRequestedWindowExceedsBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, text := range []string{"first-large", "second-large"} {
+	for i, text := range []string{"first-large", "second-large", "x", "y"} {
 		_, err := log.Append(audit.Event{EventID: fmt.Sprintf("event-%d", i), ExchangeID: "exchange", RequestID: fmt.Sprintf("request-%d", i), ConversationID: "conversation", Type: "message", Status: "ok", Text: text})
 		if err != nil {
 			t.Fatal(err)
@@ -233,8 +233,12 @@ func TestScanLogEntriesFailsWhenRequestedWindowExceedsBudget(t *testing.T) {
 	if err := log.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := scanLogEntries(dir, "", "", 2, len("second-large")); err == nil {
+	if _, err := scanLogEntries(dir, "", "", 3, len("second-large")); err == nil {
 		t.Fatal("scanLogEntries() silently truncated the requested audit window")
+	}
+	entries, err := scanLogEntries(dir, "", "", 2, 2)
+	if err != nil || len(entries) != 2 || entries[0].Text != "x" || entries[1].Text != "y" {
+		t.Fatalf("newest matches after oversized entries = %v, %v", entries, err)
 	}
 }
 

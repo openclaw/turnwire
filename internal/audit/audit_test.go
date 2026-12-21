@@ -288,7 +288,7 @@ func TestTamperingIsDetectedAndOpenRefusesLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	entries, err := ReadAll(dir)
+	entries, err := readEntries(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,8 +314,8 @@ func TestTamperingIsDetectedAndOpenRefusesLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Verify(dir); err == nil {
-		t.Fatal("Verify() accepted a modified entry")
+	if _, _, err := VerifiedHead(dir); err == nil {
+		t.Fatal("VerifiedHead() accepted a modified entry")
 	}
 	if reopened, err := Open(dir); err == nil {
 		_ = reopened.Close()
@@ -344,8 +344,8 @@ func TestTruncatedEntryIsDetected(t *testing.T) {
 	if err := os.WriteFile(path, content[:len(content)-1], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Verify(dir); err == nil || !strings.Contains(err.Error(), "incomplete") {
-		t.Fatalf("Verify() = %v, want incomplete-entry error", err)
+	if _, _, err := VerifiedHead(dir); err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("VerifiedHead() = %v, want incomplete-entry error", err)
 	}
 }
 
@@ -457,8 +457,8 @@ func TestOpenRejectsConcurrentWriter(t *testing.T) {
 	if !errors.Is(err, ErrLocked) {
 		t.Fatalf("second Open error = %v, want ErrLocked", err)
 	}
-	if err := Verify(dir); !errors.Is(err, ErrLocked) {
-		t.Fatalf("free Verify during live writer = %v, want ErrLocked", err)
+	if _, _, err := VerifiedHead(dir); !errors.Is(err, ErrLocked) {
+		t.Fatalf("VerifiedHead during live writer = %v, want ErrLocked", err)
 	}
 
 	if err := first.Close(); err != nil {
@@ -860,9 +860,9 @@ func TestQuotaAllowsInspectionWhenExistingLogIsAtOrAboveLimit(t *testing.T) {
 		}
 	}
 
-	entries, err := ReadAll(dir)
+	entries, err := readEntries(dir)
 	if err != nil {
-		t.Fatalf("standalone ReadAll after quota exhaustion: %v", err)
+		t.Fatalf("Scan after quota exhaustion: %v", err)
 	}
 	if len(entries) != 1 || entries[0].EventID != "seed-event" {
 		t.Fatalf("standalone entries = %#v", entries)
@@ -966,7 +966,7 @@ func TestWriteOrSyncUncertaintyPoisonsHandleUntilVerifiedReopen(t *testing.T) {
 			name: "write reports failure after complete write",
 			mutate: func(ops *auditIO) {
 				ops.writeFile = func(file *os.File, data []byte) error {
-					if err := writeAll(file, data); err != nil {
+					if _, err := file.Write(data); err != nil {
 						return err
 					}
 					return injected
@@ -1042,19 +1042,19 @@ func TestWriteOrSyncUncertaintyPoisonsHandleUntilVerifiedReopen(t *testing.T) {
 			}
 			_, err = log.Append(testEvent("retry-on-poisoned-handle", "retry"))
 			assertUncertain("Append retry", err)
-			if _, err := ReadAll(dir); !errors.Is(err, ErrLocked) {
-				t.Fatalf("free ReadAll during uncertain live writer = %v, want ErrLocked", err)
+			if _, err := readEntries(dir); !errors.Is(err, ErrLocked) {
+				t.Fatalf("Scan during uncertain live writer = %v, want ErrLocked", err)
 			}
 
 			if err := log.Close(); err != nil {
 				t.Fatal(err)
 			}
-			freeEntries, err := ReadAll(dir)
+			freeEntries, err := readEntries(dir)
 			if err != nil {
-				t.Fatalf("recovery ReadAll after close: %v", err)
+				t.Fatalf("recovery Scan after close: %v", err)
 			}
 			if len(freeEntries) != 1 || freeEntries[0].Text != reply.Text {
-				t.Fatalf("recovery ReadAll entries = %#v", freeEntries)
+				t.Fatalf("recovery Scan entries = %#v", freeEntries)
 			}
 			reopened, err := Open(dir)
 			if err != nil {
@@ -1275,4 +1275,20 @@ func TestConcurrentInitCannotCreateJournalBeforeDirectoryLock(t *testing.T) {
 			t.Fatalf("premature %s: %v", name, err)
 		}
 	}
+}
+
+func readEntries(dir string) ([]Entry, error) {
+	var entries []Entry
+	err := Scan(dir, func(entry Entry) error {
+		entries = append(entries, entry)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+func openWithIO(dir string, ioOps auditIO) (*Log, error) {
+	return openWithQuotaAndIO(dir, DefaultMaxBytes, ioOps, true, "")
 }

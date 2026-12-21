@@ -30,6 +30,7 @@ func (s *Service) request(requestID string) requestRecord {
 	defer s.mu.Unlock()
 	return s.requests[requestID]
 }
+
 func (s *Service) setRequest(requestID string, record requestRecord) {
 	s.mu.Lock()
 	s.requests[requestID] = record
@@ -67,7 +68,7 @@ func (s *Service) rebuildIndex() error {
 			if entry.Details["source"] != s.signer.Name() {
 				return errors.New("outbound proposal does not match the configured endpoint name")
 			}
-			binding := hashText(entry.Details["destination"] + "\x00" + entry.ConversationID + "\x00" + entry.Text)
+			binding := sendBinding(entry.Details["destination"], entry.ConversationID, entry.Text)
 			s.requests[sendClaimKey(entry.RequestID)] = requestRecord{hash: binding, messageID: messageID, createdAt: entry.Timestamp, bodyHash: entry.TextSHA256}
 		case eventMessageBlocked:
 			if entry.Details["direction"] == "outbound" {
@@ -125,8 +126,18 @@ func (s *Service) rebuildIndex() error {
 	})
 }
 
+func sendBinding(destination, conversationID, text string) string {
+	return hashText(destination + "\x00" + conversationID + "\x00" + text)
+}
+
 func sendClaimKey(requestID string) string { return "send:" + requestID }
-func hashJSON(value any) string            { encoded, _ := json.Marshal(value); return hashText(string(encoded)) }
+
+func hashEnvelope(envelope Envelope) string {
+	// Envelope contains only strings and integers.
+	encoded, _ := json.Marshal(envelope)
+	return hashText(string(encoded))
+}
+
 func validSHA256(value string) bool {
 	if len(value) != 64 {
 		return false

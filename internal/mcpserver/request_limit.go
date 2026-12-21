@@ -101,19 +101,17 @@ func (s *requestLimitedStream) Read(p []byte) (int, error) {
 			s.recordError(err)
 			return 0, err
 		}
-		if len(busy) != 0 {
-			encoded, err := encodeBusyResponse(busy[0])
+		if busy != nil {
+			encoded, err := encodeBusyResponse(busy)
 			if err != nil {
 				s.recordError(err)
 				return 0, err
 			}
-			if err := s.writeBusy(busy[0].ID, encoded); err != nil {
+			if err := s.writeBusy(busy.ID, encoded); err != nil {
 				s.recordError(err)
 				_ = s.Close()
 				return 0, err
 			}
-		}
-		if len(filtered) == 0 {
 			continue
 		}
 		// The SDK expects a line ending immediately after each decoded value.
@@ -139,7 +137,7 @@ func (s *requestLimitedStream) Write(p []byte) (int, error) {
 		_ = s.Close()
 		return 0, err
 	}
-	ids, err := responseIDs(p)
+	response, err := outgoingResponse(p)
 	if err != nil {
 		err = fmt.Errorf("classify MCP output: %w", err)
 		s.recordError(err)
@@ -151,12 +149,18 @@ func (s *requestLimitedStream) Write(p []byte) (int, error) {
 		s.writeMu.Unlock()
 		return 0, io.ErrClosedPipe
 	}
-	responding := s.beginResponses(ids)
+	responding := s.beginResponse(response)
 	n, err := s.writer.Write(p)
 	if err == nil && n != len(p) {
 		err = io.ErrShortWrite
 	}
-	s.finishResponses(responding)
+	if responding {
+		s.mu.Lock()
+		if !s.stopped {
+			s.responding--
+		}
+		s.mu.Unlock()
+	}
 	s.writeMu.Unlock()
 	if err != nil {
 		s.recordError(err)
@@ -180,7 +184,7 @@ func (s *requestLimitedStream) Close() error {
 	return s.closeErr
 }
 
-func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, []*jsonrpc.Response, error) {
+func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, *jsonrpc.Response, error) {
 	// Charge every bounded JSON frame before JSON-RPC decoding. This includes
 	// malformed call-shaped objects that the SDK would reject before dispatch.
 	allowed, budgetErr := s.requestBudget.Take(time.Now())
@@ -225,7 +229,7 @@ func (s *requestLimitedStream) admitFrame(frame []byte) ([]byte, []*jsonrpc.Resp
 		return nil, nil, errDuplicateInFlightRequest
 	}
 	if len(s.pending)+s.responding >= s.maxInFlight {
-		return nil, []*jsonrpc.Response{busyResponse(request.ID)}, nil
+		return nil, busyResponse(request.ID), nil
 	}
 	s.pending[request.ID] = struct{}{}
 	return frame, nil, nil
@@ -252,7 +256,7 @@ func decodeJSONRPCFrame(frame []byte) (jsonrpc.Message, bool, error) {
 	return message, true, nil
 }
 
-func responseIDs(frame []byte) ([]jsonrpc.ID, error) {
+func outgoingResponse(frame []byte) (*jsonrpc.Response, error) {
 	message, decoded, err := decodeJSONRPCFrame(frame)
 	if err != nil {
 		return nil, err
@@ -260,10 +264,8 @@ func responseIDs(frame []byte) ([]jsonrpc.ID, error) {
 	if !decoded {
 		return nil, errors.New("invalid JSON-RPC output frame")
 	}
-	if response, ok := message.(*jsonrpc.Response); ok && response != nil {
-		return []jsonrpc.ID{response.ID}, nil
-	}
-	return nil, nil
+	response, _ := message.(*jsonrpc.Response)
+	return response, nil
 }
 
 func busyResponse(id jsonrpc.ID) *jsonrpc.Response {
@@ -284,31 +286,20 @@ func encodeBusyResponse(response *jsonrpc.Response) ([]byte, error) {
 	return append(encoded, '\n'), nil
 }
 
-func (s *requestLimitedStream) beginResponses(ids []jsonrpc.ID) int {
+// Release the ID only once the response owns the output lane. Its admission
+// slot stays occupied until the write returns, even if a client reuses the ID.
+func (s *requestLimitedStream) beginResponse(response *jsonrpc.Response) bool {
+	if response == nil {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	count := 0
-	for _, id := range ids {
-		if _, ok := s.pending[id]; !ok {
-			continue
-		}
-		delete(s.pending, id)
-		s.responding++
-		count++
+	if _, pending := s.pending[response.ID]; !pending {
+		return false
 	}
-	return count
-}
-
-func (s *requestLimitedStream) finishResponses(count int) {
-	if count == 0 {
-		return
-	}
-	s.mu.Lock()
-	s.responding -= count
-	if s.responding < 0 {
-		s.responding = 0
-	}
-	s.mu.Unlock()
+	delete(s.pending, response.ID)
+	s.responding++
+	return true
 }
 
 func (s *requestLimitedStream) writeUntrackedFrame(id jsonrpc.ID, frame []byte) (int, error) {

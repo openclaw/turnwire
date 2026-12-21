@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,9 +49,12 @@ type auditIO struct {
 
 func defaultAuditIO() auditIO {
 	return auditIO{
-		writeFile:     func(file *os.File, data []byte) error { return writeAll(file, data) },
-		syncFile:      func(file *os.File) error { return file.Sync() },
-		syncDirectory: func(directory *os.File) error { return directory.Sync() },
+		writeFile: func(file *os.File, data []byte) error {
+			_, err := file.Write(data)
+			return err
+		},
+		syncFile:      (*os.File).Sync,
+		syncDirectory: (*os.File).Sync,
 	}
 }
 
@@ -100,10 +102,6 @@ func OpenForEndpointInit(dir string, maxBytes int64, identityEntry string) (*Log
 // must not recreate a missing replay log or key for an established endpoint.
 func OpenExistingWithQuota(dir string, maxBytes int64) (*Log, error) {
 	return openWithQuotaAndIO(dir, maxBytes, defaultAuditIO(), false, "")
-}
-
-func openWithIO(dir string, ioOps auditIO) (*Log, error) {
-	return openWithQuotaAndIO(dir, DefaultMaxBytes, ioOps, true, "")
 }
 
 func openWithQuotaAndIO(dir string, maxBytes int64, ioOps auditIO, create bool, identityEntry string) (*Log, error) {
@@ -381,18 +379,4 @@ func (l *Log) Close() error {
 	closeErr := l.file.Close()
 	l.file = nil
 	return errors.Join(unlockErr, closeErr, l.directory.Close())
-}
-
-func writeAll(writer io.Writer, data []byte) error {
-	for len(data) != 0 {
-		written, err := writer.Write(data)
-		if err != nil {
-			return err
-		}
-		if written == 0 {
-			return io.ErrShortWrite
-		}
-		data = data[written:]
-	}
-	return nil
 }

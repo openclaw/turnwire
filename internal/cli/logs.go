@@ -12,7 +12,6 @@ import (
 
 	"github.com/openclaw/turnwire/internal/attestation"
 	"github.com/openclaw/turnwire/internal/audit"
-	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/owneronly"
 	"github.com/openclaw/turnwire/internal/securestore"
@@ -74,11 +73,7 @@ func runLogExport(args []string, opts options, stdout io.Writer) error {
 	if output == "" {
 		return usageError("log export requires --output")
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	dir, err := resolveAuditDir(cfg, opts.dataDir)
+	cfg, dir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}
@@ -197,7 +192,7 @@ func runLogList(args []string, opts options, stdout io.Writer) error {
 	if limit < 1 || limit > 1000 {
 		return usageError("--limit must be between 1 and 1000")
 	}
-	dir, err := auditScanTarget(opts)
+	_, dir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}
@@ -222,16 +217,8 @@ func runLogList(args []string, opts options, stdout io.Writer) error {
 
 func scanLogEntries(dir, eventType, conversation string, limit, maxBytes int) ([]audit.Entry, error) {
 	entries := make([]audit.Entry, 0, limit)
-	ordinals := make([]int, 0, limit)
 	retained := 0
 	matching := 0
-	lastBudgetDrop := 0
-	dropOldest := func() {
-		old := entries[0]
-		retained -= logEntrySize(old)
-		entries = entries[1:]
-		ordinals = ordinals[1:]
-	}
 	err := audit.Scan(dir, func(entry audit.Entry) error {
 		if eventType != "" && entry.Type != eventType {
 			return nil
@@ -240,27 +227,20 @@ func scanLogEntries(dir, eventType, conversation string, limit, maxBytes int) ([
 			return nil
 		}
 		matching++
-		size := logEntrySize(entry)
 		entries = append(entries, entry)
-		ordinals = append(ordinals, matching)
-		retained += size
-		for len(entries) > limit {
-			dropOldest()
-		}
-		for retained > maxBytes && len(entries) > 0 {
-			lastBudgetDrop = ordinals[0]
-			dropOldest()
+		retained += logEntrySize(entry)
+		for len(entries) > limit || retained > maxBytes {
+			retained -= logEntrySize(entries[0])
+			entries[0] = audit.Entry{}
+			entries = entries[1:]
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	windowStart := matching - limit + 1
-	if windowStart < 1 {
-		windowStart = 1
-	}
-	if lastBudgetDrop >= windowStart {
+	// Older oversized matches can fall outside the final requested window.
+	if len(entries) < min(matching, limit) {
 		return nil, fmt.Errorf("requested audit window exceeds the %d MiB display limit", maxBytes>>20)
 	}
 	return entries, nil
@@ -286,7 +266,7 @@ func runLogShow(args []string, opts options, stdout io.Writer) error {
 		return usageError("usage: turnwire log show [--json] ID")
 	}
 	id := rest[0]
-	dir, err := auditScanTarget(opts)
+	_, dir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}
@@ -361,7 +341,7 @@ func runLogVerify(args []string, opts options, stdout io.Writer) error {
 	if err := requireNoArgs(rest); err != nil {
 		return err
 	}
-	dir, err := auditScanTarget(opts)
+	_, dir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}
@@ -375,12 +355,4 @@ func runLogVerify(args []string, opts options, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "Audit verified: %d entries, head %s\n", count, head)
 	return err
-}
-
-func auditScanTarget(opts options) (string, error) {
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return "", err
-	}
-	return resolveAuditDir(cfg, opts.dataDir)
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -38,9 +37,6 @@ func Update(explicitPath string, edit func(*Config) error) error {
 			return err
 		}
 		if err := edit(&cfg); err != nil {
-			return err
-		}
-		if err := cfg.Validate(); err != nil {
 			return err
 		}
 		contents, err := encode(cfg)
@@ -186,15 +182,8 @@ func prepareAndWriteConfig(file *os.File, contents []byte) error {
 	if err := validateFileSecurity(file); err != nil {
 		return err
 	}
-	for len(contents) != 0 {
-		written, err := file.Write(contents)
-		if err != nil {
-			return fmt.Errorf("write config file: %w", err)
-		}
-		if written == 0 {
-			return fmt.Errorf("write config file: %w", io.ErrShortWrite)
-		}
-		contents = contents[written:]
+	if _, err := file.Write(contents); err != nil {
+		return fmt.Errorf("write config file: %w", err)
 	}
 	if err := file.Sync(); err != nil {
 		return fmt.Errorf("sync config file: %w", err)

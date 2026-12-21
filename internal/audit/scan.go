@@ -20,14 +20,17 @@ type EntryReference struct {
 	entryHash string
 }
 
-// ReadAll reads and verifies the complete chain under the writer mutex.
+// ReadAll collects the verified chain for callers that need the whole log.
 func (l *Log) ReadAll() ([]Entry, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if err := l.readyLocked(); err != nil {
+	entries := make([]Entry, 0)
+	err := l.Scan(func(entry Entry) error {
+		entries = append(entries, entry)
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	return readAndVerify(l.file, l.cipher)
+	return entries, nil
 }
 
 // Scan verifies the complete chain and calls visit once for each entry while
@@ -107,76 +110,37 @@ func (l *Log) Verify() error {
 	return err
 }
 
-// ReadAll reads and verifies all entries from an audit directory.
-func ReadAll(dir string) ([]Entry, error) {
-	directory, file, err := openExistingAudit(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer closeExistingAudit(directory, file)
-	aead, err := loadAuditCipher(directory, false)
-	if err != nil {
-		return nil, fmt.Errorf("load audit encryption key: %w", err)
-	}
-	return readAndVerify(file, aead)
-}
-
-// Scan verifies the complete chain and calls visit once for each entry. Entries
-// are decoded one at a time so callers do not need to retain the full log.
+// Scan verifies the complete chain without retaining the full log.
 func Scan(dir string, visit func(Entry) error) error {
 	if visit == nil {
 		return errors.New("audit visitor is required")
 	}
-	directory, file, err := openExistingAudit(dir)
-	if err != nil {
-		return err
-	}
-	defer closeExistingAudit(directory, file)
-	aead, err := loadAuditCipher(directory, false)
-	if err != nil {
-		return fmt.Errorf("load audit encryption key: %w", err)
-	}
-	_, err = scanAndVerify(file, aead, func(entry Entry, _ EntryReference) error {
+	_, err := scanDirectory(dir, func(entry Entry, _ EntryReference) error {
 		return visit(entry)
 	})
 	return err
 }
 
-// Verify verifies all entries in an audit directory.
-func Verify(dir string) error {
-	_, _, err := VerifiedHead(dir)
-	return err
-}
-
-// VerifiedHead verifies the complete chain and returns its sequence and digest.
-// An empty log has sequence zero and the same genesis digest as Log.Head.
+// VerifiedHead returns the sequence and digest only after the entire scan succeeds.
 func VerifiedHead(dir string) (uint64, string, error) {
-	directory, file, err := openExistingAudit(dir)
-	if err != nil {
-		return 0, "", err
-	}
-	defer closeExistingAudit(directory, file)
-	aead, err := loadAuditCipher(directory, false)
-	if err != nil {
-		return 0, "", fmt.Errorf("load audit encryption key: %w", err)
-	}
-	summary, err := scanAndVerify(file, aead, nil)
+	summary, err := scanDirectory(dir, nil)
 	if err != nil {
 		return 0, "", err
 	}
 	return summary.seq, summary.head, nil
 }
 
-func readAndVerify(file *os.File, aead cipher.AEAD) ([]Entry, error) {
-	entries := make([]Entry, 0)
-	_, err := scanAndVerify(file, aead, func(entry Entry, _ EntryReference) error {
-		entries = append(entries, entry)
-		return nil
-	})
+func scanDirectory(dir string, visit func(Entry, EntryReference) error) (scanSummary, error) {
+	directory, file, err := openExistingAudit(dir)
 	if err != nil {
-		return nil, err
+		return scanSummary{}, err
 	}
-	return entries, nil
+	defer closeExistingAudit(directory, file)
+	aead, err := loadAuditCipher(directory, false)
+	if err != nil {
+		return scanSummary{}, fmt.Errorf("load audit encryption key: %w", err)
+	}
+	return scanAndVerify(file, aead, visit)
 }
 
 type scanSummary struct {
@@ -209,10 +173,9 @@ func scanAndVerify(file *os.File, aead cipher.AEAD, visit func(Entry, EntryRefer
 	// token. The canonical JSON check must reject CRLF, and physical byte lengths
 	// must stay exact so indexed offsets cannot drift.
 	scanner.Split(splitAuditLines)
-	previousHash := genesisHash
-	var expectedSeq uint64 = 1
 	var offset int64
 	for scanner.Scan() {
+		expectedSeq := summary.seq + 1
 		line := scanner.Bytes()
 		if len(bytes.TrimSpace(line)) == 0 {
 			return summary, fmt.Errorf("entry %d is empty", expectedSeq)
@@ -221,7 +184,7 @@ func scanAndVerify(file *os.File, aead cipher.AEAD, visit func(Entry, EntryRefer
 		if err != nil {
 			return summary, fmt.Errorf("decode entry %d: %w", expectedSeq, err)
 		}
-		if err := verifyEntry(entry, expectedSeq, previousHash); err != nil {
+		if err := verifyEntry(entry, expectedSeq, summary.head); err != nil {
 			return summary, fmt.Errorf("verify entry %d: %w", expectedSeq, err)
 		}
 		lineLength := int64(len(line) + 1)
@@ -237,10 +200,8 @@ func scanAndVerify(file *os.File, aead cipher.AEAD, visit func(Entry, EntryRefer
 			}
 		}
 		offset += lineLength
-		previousHash = entry.EntryHash
 		summary.seq = entry.Seq
 		summary.head = entry.EntryHash
-		expectedSeq++
 	}
 	if err := scanner.Err(); err != nil {
 		return summary, fmt.Errorf("read audit log: %w", err)

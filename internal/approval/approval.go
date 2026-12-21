@@ -140,7 +140,7 @@ func (s *Store) SavePending(pending Pending) error {
 			return err
 		}
 	}
-	return s.storePending(pending.MessageID, record, pending)
+	return s.storePending(record, pending)
 }
 
 func (s *Store) writeSpilledBody(pending Pending) error {
@@ -168,15 +168,15 @@ func (s *Store) writeSpilledBody(pending Pending) error {
 	return nil
 }
 
-func (s *Store) storePending(messageID string, data []byte, pending Pending) error {
-	err := s.store.Create(messageID+".pending.json", data)
+func (s *Store) storePending(data []byte, pending Pending) error {
+	err := s.store.Create(pending.MessageID+".pending.json", data)
 	if err == nil {
 		return nil
 	}
 	if !errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("store pending approval: %w", err)
 	}
-	prior, readErr := s.loadPending(messageID)
+	prior, readErr := s.Pending(pending.MessageID)
 	if readErr != nil {
 		return fmt.Errorf("read pending approval replay: %w", readErr)
 	}
@@ -186,7 +186,8 @@ func (s *Store) storePending(messageID string, data []byte, pending Pending) err
 	return nil
 }
 
-func (s *Store) loadPending(messageID string) (Pending, error) {
+// Pending loads one exact review request for local operator display.
+func (s *Store) Pending(messageID string) (Pending, error) {
 	data, err := s.store.Read(messageID + ".pending.json")
 	if err != nil {
 		return Pending{}, err
@@ -240,11 +241,6 @@ func (s *Store) decodePending(messageID string, data []byte) (Pending, error) {
 		return Pending{}, err
 	}
 	return pending, nil
-}
-
-// Pending loads one exact review request for local operator display.
-func (s *Store) Pending(messageID string) (Pending, error) {
-	return s.loadPending(messageID)
 }
 
 // Approve writes an immutable approval bound to one direction and peer pair.
@@ -302,13 +298,5 @@ func decodeRecord(data []byte, record any) error {
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return errors.New("approval record must be a JSON object")
 	}
-	if err := strictjson.ValidateText(data); err != nil {
-		return err
-	}
-	if err := strictjson.ValidateUniqueKeys(data); err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode(record)
+	return strictjson.DecodeFields(data, record)
 }
