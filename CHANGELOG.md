@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh Go tooling to `golang.org/x/tools` v0.54.0 and CI vulnerability checks to `govulncheck` v1.11.0.
+
 - Record a provider failure when an evaluator returns an unsupported policy decision.
 
 - Preserve the current budget when a new window starts outside the timestamp range the counter can reload.
