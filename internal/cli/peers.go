@@ -1,13 +1,12 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/openclaw/turnwire/internal/config"
@@ -73,16 +72,8 @@ func runPeerRotate(args []string, opts options, stdout io.Writer) error {
 	if len(data) > maxRotationBytes {
 		return errors.New("identity rotation exceeds 64 KiB")
 	}
-	if err := strictjson.ValidateText(data); err != nil {
-		return fmt.Errorf("decode identity rotation: %w", err)
-	}
-	if err := strictjson.ValidateUniqueKeys(data); err != nil {
-		return fmt.Errorf("decode identity rotation: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var rotation identity.Rotation
-	if err := decoder.Decode(&rotation); err != nil {
+	if err := strictjson.DecodeFields(data, &rotation); err != nil {
 		return fmt.Errorf("decode identity rotation: %w", err)
 	}
 	err = config.Update(opts.configPath, func(cfg *config.Config) error {
@@ -122,20 +113,13 @@ func runPeerRemove(args []string, opts options, stdout io.Writer) error {
 		return usageError("peer remove requires --force")
 	}
 	err = config.Update(opts.configPath, func(cfg *config.Config) error {
-		peers := cfg.Identity.Peers[:0]
-		found := false
-		for _, peer := range cfg.Identity.Peers {
+		for i, peer := range cfg.Identity.Peers {
 			if peer.Name == rest[0] {
-				found = true
-				continue
+				cfg.Identity.Peers = slices.Delete(cfg.Identity.Peers, i, i+1)
+				return nil
 			}
-			peers = append(peers, peer)
 		}
-		if !found {
-			return usageError("peer %q is not configured", rest[0])
-		}
-		cfg.Identity.Peers = peers
-		return nil
+		return usageError("peer %q is not configured", rest[0])
 	})
 	if err != nil {
 		return err

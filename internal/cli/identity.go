@@ -22,10 +22,8 @@ func runIdentity(args []string, opts options, stdout io.Writer) error {
 	switch args[0] {
 	case "show":
 		return runIdentityShow(args[1:], opts, stdout)
-	case "rotate":
-		return runIdentityRotate(args[1:], opts, stdout)
-	case "revoke":
-		return runIdentityRevoke(args[1:], opts, stdout)
+	case "rotate", "revoke":
+		return runIdentityChange(args[0], args[1:], opts, stdout)
 	default:
 		return usageError("unknown identity command %q", args[0])
 	}
@@ -42,11 +40,7 @@ func runIdentityShow(args []string, opts options, stdout io.Writer) error {
 	if err := requireNoArgs(rest); err != nil {
 		return err
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	auditDir, err := resolveAuditDir(cfg, opts.dataDir)
+	cfg, auditDir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}
@@ -62,12 +56,10 @@ func runIdentityShow(args []string, opts options, stdout io.Writer) error {
 	return err
 }
 
-func runIdentityRotate(args []string, opts options, stdout io.Writer) error {
-	flags := flag.NewFlagSet("identity rotate", flag.ContinueOnError)
-	var force bool
-	var output string
-	flags.BoolVar(&force, "force", false, "confirm private-key replacement")
-	flags.StringVar(&output, "output", "", "new owner-only transition certificate path")
+func runIdentityChange(op string, args []string, opts options, stdout io.Writer) error {
+	flags := flag.NewFlagSet("identity "+op, flag.ContinueOnError)
+	force := flags.Bool("force", false, "confirm private-key change")
+	output := flags.String("output", "", "new owner-only certificate path")
 	rest, help, err := parseFlags(flags, args, stdout, identityHelp)
 	if err != nil || help {
 		return err
@@ -75,11 +67,11 @@ func runIdentityRotate(args []string, opts options, stdout io.Writer) error {
 	if err := requireNoArgs(rest); err != nil {
 		return err
 	}
-	if !force {
-		return usageError("identity rotate requires --force")
+	if !*force {
+		return usageError("identity %s requires --force", op)
 	}
-	if output == "" {
-		return usageError("identity rotate requires --output")
+	if *output == "" {
+		return usageError("identity %s requires --output", op)
 	}
 	cfg, _, log, err := openIdentityOperation(opts)
 	if err != nil {
@@ -91,16 +83,35 @@ func runIdentityRotate(args []string, opts options, stdout io.Writer) error {
 		return err
 	}
 	defer store.Close()
-	destination, err := openCertificateOutput(output)
+	destination, err := openCertificateOutput(*output)
 	if err != nil {
 		return err
 	}
 	defer destination.parent.Close()
-	if resumed, err := resumeCertificate(log, store, cfg.Identity.Name, "rotate", destination); err != nil {
+	resumed, err := resumeCertificate(log, store, cfg.Identity.Name, op, destination)
+	if err != nil {
 		return err
-	} else if resumed {
-		return reportIdentityChange(stdout, opts, "Rotated", output)
 	}
+	var verb string
+	switch op {
+	case "rotate":
+		verb = "Rotated"
+		if !resumed {
+			err = rotateIdentity(cfg, log, store, destination)
+		}
+	case "revoke":
+		verb = "Revoked"
+		if !resumed {
+			err = revokeIdentity(cfg, log, store, destination)
+		}
+	}
+	if err == nil && !opts.quiet {
+		_, err = fmt.Fprintf(stdout, "%s identity; certificate: %s\n", verb, strconv.Quote(*output))
+	}
+	return err
+}
+
+func rotateIdentity(cfg config.Config, log *audit.Log, store *securestore.Store, destination *certificateOutput) error {
 	plan, err := identity.PrepareRotation(store, cfg.Identity.Name, time.Now())
 	if err != nil {
 		return err
@@ -125,51 +136,10 @@ func runIdentityRotate(args []string, opts options, stdout io.Writer) error {
 	if err := plan.Commit(); err != nil {
 		return err
 	}
-	if err := intent.publish(log, destination, false); err != nil {
-		return err
-	}
-	return reportIdentityChange(stdout, opts, "Rotated", output)
+	return intent.publish(log, destination, false)
 }
 
-func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
-	flags := flag.NewFlagSet("identity revoke", flag.ContinueOnError)
-	var force bool
-	var output string
-	flags.BoolVar(&force, "force", false, "confirm private-key destruction")
-	flags.StringVar(&output, "output", "", "new owner-only revocation certificate path")
-	rest, help, err := parseFlags(flags, args, stdout, identityHelp)
-	if err != nil || help {
-		return err
-	}
-	if err := requireNoArgs(rest); err != nil {
-		return err
-	}
-	if !force {
-		return usageError("identity revoke requires --force")
-	}
-	if output == "" {
-		return usageError("identity revoke requires --output")
-	}
-	cfg, _, log, err := openIdentityOperation(opts)
-	if err != nil {
-		return err
-	}
-	defer log.Close()
-	store, err := log.OpenState()
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	destination, err := openCertificateOutput(output)
-	if err != nil {
-		return err
-	}
-	defer destination.parent.Close()
-	if resumed, err := resumeCertificate(log, store, cfg.Identity.Name, "revoke", destination); err != nil {
-		return err
-	} else if resumed {
-		return reportIdentityChange(stdout, opts, "Revoked", output)
-	}
+func revokeIdentity(cfg config.Config, log *audit.Log, store *securestore.Store, destination *certificateOutput) error {
 	plan, err := identity.PrepareRevocation(store, cfg.Identity.Name, time.Now())
 	if err != nil {
 		return err
@@ -210,10 +180,7 @@ func runIdentityRevoke(args []string, opts options, stdout io.Writer) error {
 	if err := plan.Commit(); err != nil {
 		return err
 	}
-	if err := intent.publish(log, destination, false); err != nil {
-		return err
-	}
-	return reportIdentityChange(stdout, opts, "Revoked", output)
+	return intent.publish(log, destination, false)
 }
 
 func loadRevocationSigner(store *securestore.Store, cert identity.Revocation) (*identity.Signer, error) {
@@ -227,20 +194,8 @@ func loadRevocationSigner(store *securestore.Store, cert identity.Revocation) (*
 	return signer, nil
 }
 
-func reportIdentityChange(stdout io.Writer, opts options, verb, path string) error {
-	if opts.quiet {
-		return nil
-	}
-	_, err := fmt.Fprintf(stdout, "%s identity; certificate: %s\n", verb, strconv.Quote(path))
-	return err
-}
-
 func openIdentityOperation(opts options) (config.Config, string, *audit.Log, error) {
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return config.Config{}, "", nil, err
-	}
-	auditDir, err := resolveAuditDir(cfg, opts.dataDir)
+	cfg, auditDir, err := loadEndpoint(opts)
 	if err != nil {
 		return config.Config{}, "", nil, err
 	}

@@ -12,13 +12,7 @@ import (
 )
 
 func (s *Service) Receive(ctx context.Context, input ReceiveInput) (ReceiveOutput, error) {
-	if err := ctx.Err(); err != nil {
-		return ReceiveOutput{}, err
-	}
-	if s.isClosing() {
-		return ReceiveOutput{}, ErrClosed
-	}
-	if err := takeBudget(s.requestBudget, s.now()); err != nil {
+	if err := s.chargeRequest(ctx); err != nil {
 		return ReceiveOutput{}, err
 	}
 	envelope := input.Envelope
@@ -165,5 +159,5 @@ func (s *Service) validateEnvelope(envelope Envelope) (string, error) {
 	if !s.freshTimestamp(envelope.CreatedAt) {
 		return "", ErrUnauthorized
 	}
-	return hashJSON(envelope), nil
+	return hashEnvelope(envelope), nil
 }

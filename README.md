@@ -1,4 +1,4 @@
-# Turnwire 🔐 — Text crosses. Trust doesn't.
+# Turnwire
 
 [![CI](https://img.shields.io/github/actions/workflow/status/openclaw/turnwire/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/openclaw/turnwire/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/openclaw/turnwire?style=flat-square)](https://github.com/openclaw/turnwire/releases/latest)
@@ -91,7 +91,7 @@ Turnwire does not connect the hosts directly. Secure MCP Tunnel supplies outboun
 | `list_messages` | Read accepted inbox messages; every read is audited |
 | `audit_checkpoint` | Sign the current local audit-chain head for external retention |
 
-MCP cannot approve a review-required message. The operator must run `turnwire approve MESSAGE_ID` locally, then retry the identical call.
+For a review-required message, run `turnwire approve MESSAGE_ID` locally. Check the displayed text and peers before confirming, then retry the identical call. MCP cannot approve a message.
 
 ## Security boundaries
 

@@ -4,10 +4,23 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"unicode"
 )
+
+// DecodeFields checks a single document before encoding/json can repair text,
+// overwrite duplicate fields or ignore unknown struct fields.
+func DecodeFields(data []byte, dst any) error {
+	if err := ValidateText(data); err != nil {
+		return err
+	}
+	if err := ValidateUniqueKeys(data); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(dst)
+}
 
 // ValidateUniqueKeys rejects object members that encoding/json could overwrite
 // while decoding. Case-folded aliases count as duplicates because struct field
@@ -42,13 +55,7 @@ func validateKeys(data []byte, normalize func(string) string) error {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	if err := uniqueValue(decoder, normalize); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("JSON contains trailing data")
-	}
-	return nil
+	return uniqueValue(decoder, normalize)
 }
 
 func uniqueValue(decoder *json.Decoder, normalize func(string) string) error {

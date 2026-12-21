@@ -10,13 +10,7 @@ import (
 )
 
 func (s *Service) Inbox(ctx context.Context, input InboxInput) (InboxOutput, error) {
-	if err := ctx.Err(); err != nil {
-		return InboxOutput{}, err
-	}
-	if s.isClosing() {
-		return InboxOutput{}, ErrClosed
-	}
-	if err := takeBudget(s.requestBudget, s.now()); err != nil {
+	if err := s.chargeRequest(ctx); err != nil {
 		return InboxOutput{}, err
 	}
 	release, err := s.beginOperation()
@@ -75,10 +69,7 @@ func (s *Service) Inbox(ctx context.Context, input InboxInput) (InboxOutput, err
 }
 
 func (s *Service) Checkpoint() (identity.Checkpoint, error) {
-	if s.isClosing() {
-		return identity.Checkpoint{}, ErrClosed
-	}
-	if err := takeBudget(s.requestBudget, s.now()); err != nil {
+	if err := s.chargeRequest(context.Background()); err != nil {
 		return identity.Checkpoint{}, err
 	}
 	release, err := s.beginOperation()

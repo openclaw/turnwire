@@ -58,7 +58,7 @@ func TestInitDoesNotReplaceMissingHistoryAfterRevocation(t *testing.T) {
 	if err := runInit([]string{"--identity", "fixture"}, opts, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if err := runIdentityRevoke([]string{"--force", "--output", filepath.Join(root, "certificate")}, opts, io.Discard); err != nil {
+	if err := runIdentity([]string{"revoke", "--force", "--output", filepath.Join(root, "certificate")}, opts, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	history := filepath.Join(opts.dataDir, "audit", audit.FileName)

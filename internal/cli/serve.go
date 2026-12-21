@@ -14,7 +14,6 @@ import (
 	"github.com/openclaw/turnwire/internal/attestation"
 	"github.com/openclaw/turnwire/internal/audit"
 	"github.com/openclaw/turnwire/internal/buildinfo"
-	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/guard"
 	"github.com/openclaw/turnwire/internal/identity"
 	"github.com/openclaw/turnwire/internal/mailbox"
@@ -37,11 +36,7 @@ func runServeWithGuard(ctx context.Context, args []string, opts options, stdin i
 	if terminalReader(stdin) {
 		return usageError("serve expects an MCP client over stdin; run turnwire doctor for an interactive check")
 	}
-	cfg, err := config.Load(opts.configPath)
-	if err != nil {
-		return err
-	}
-	auditDir, err := resolveAuditDir(cfg, opts.dataDir)
+	cfg, auditDir, err := loadEndpoint(opts)
 	if err != nil {
 		return err
 	}

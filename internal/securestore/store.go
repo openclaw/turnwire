@@ -2,6 +2,7 @@
 package securestore
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -146,10 +147,13 @@ func (s *Store) write(name string, data []byte, publish func(*os.File, string, s
 }
 
 func (s *Store) publish(name string, data []byte, publish func(*os.File, string, string) error) error {
-	if len(data) == 0 || len(data) > maxFileBytes {
+	if !Fits(data) {
 		return errors.New("secure store value has an invalid size")
 	}
-	return s.stage(name, func(w io.Writer) error { return writeAll(w, data) }, publish)
+	return s.stage(name, func(w io.Writer) error {
+		_, err := bytes.NewReader(data).WriteTo(w)
+		return err
+	}, publish)
 }
 
 // stage publishes only after the producer finishes and the staged inode is synced.
@@ -278,20 +282,6 @@ func (s *Store) Read(name string) ([]byte, error) {
 func validateName(name string) error {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
 		return errors.New("secure store file name is invalid")
-	}
-	return nil
-}
-
-func writeAll(writer io.Writer, data []byte) error {
-	for len(data) > 0 {
-		written, err := writer.Write(data)
-		if err != nil {
-			return err
-		}
-		if written == 0 {
-			return io.ErrShortWrite
-		}
-		data = data[written:]
 	}
 	return nil
 }

@@ -402,7 +402,7 @@ func TestRestartIssuesAcknowledgementForCommittedAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	envelopeHash := hashJSON(*sent.Envelope)
+	envelopeHash := hashEnvelope(*sent.Envelope)
 	details := messageDetails("inbound", "work", "personal", sent.MessageID)
 	details["envelope_sha256"] = envelopeHash
 	details["decision"] = guard.DecisionAllow

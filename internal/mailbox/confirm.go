@@ -9,13 +9,7 @@ import (
 )
 
 func (s *Service) Confirm(ctx context.Context, input ConfirmInput) (ConfirmOutput, error) {
-	if err := ctx.Err(); err != nil {
-		return ConfirmOutput{}, err
-	}
-	if s.isClosing() {
-		return ConfirmOutput{}, ErrClosed
-	}
-	if err := takeBudget(s.requestBudget, s.now()); err != nil {
+	if err := s.chargeRequest(ctx); err != nil {
 		return ConfirmOutput{}, err
 	}
 	ack := input.Acknowledgement
@@ -34,7 +28,7 @@ func (s *Service) Confirm(ctx context.Context, input ConfirmInput) (ConfirmOutpu
 	envelope, sent := s.sent[ack.MessageID]
 	existing, confirmed := s.confirmed[ack.MessageID]
 	s.mu.Unlock()
-	if !sent || ack.Source != envelope.Destination || ack.EnvelopeSHA256 != hashJSON(envelope) {
+	if !sent || ack.Source != envelope.Destination || ack.EnvelopeSHA256 != hashEnvelope(envelope) {
 		return ConfirmOutput{}, ErrConflict
 	}
 	if confirmed {

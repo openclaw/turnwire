@@ -139,15 +139,7 @@ func loadOpened(f *os.File, err error, allowMissing bool) (Config, error) {
 	if document[0] != '{' {
 		return Config{}, errors.New("decode config file: expected an object")
 	}
-	if err := strictjson.ValidateText(document); err != nil {
-		return Config{}, fmt.Errorf("decode config file: %w", err)
-	}
-	if err := strictjson.ValidateUniqueKeys(document); err != nil {
-		return Config{}, fmt.Errorf("decode config file: %w", err)
-	}
-	fields := json.NewDecoder(bytes.NewReader(document))
-	fields.DisallowUnknownFields()
-	if err := fields.Decode(&cfg); err != nil {
+	if err := strictjson.DecodeFields(document, &cfg); err != nil {
 		return Config{}, fmt.Errorf("decode config file: %w", err)
 	}
 	if err := cfg.Validate(); err != nil {
@@ -203,9 +195,6 @@ func write(path string, cfg Config, force bool, guard DestinationGuard) error {
 	if path == "" {
 		return errors.New("config path is required")
 	}
-	if err := cfg.Validate(); err != nil {
-		return err
-	}
 	contents, err := encode(cfg)
 	if err != nil {
 		return err
@@ -214,6 +203,9 @@ func write(path string, cfg Config, force bool, guard DestinationGuard) error {
 }
 
 func encode(cfg Config) ([]byte, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetIndent("", "  ")

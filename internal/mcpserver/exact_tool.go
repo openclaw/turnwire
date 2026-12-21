@@ -31,7 +31,8 @@ func addMailboxTool[In, Out any](server *mcp.Server, tool *mcp.Tool, run func(co
 	outputSchema, output := toolSchema[Out]()
 	tool.InputSchema, tool.OutputSchema = inputSchema, outputSchema
 	server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		result := structuredResult()
+		// Empty, non-nil content prevents the SDK from duplicating the result as text.
+		result := &mcp.CallToolResult{Content: []mcp.Content{}}
 		var args In
 		raw, err := validatedArguments(req.Params.Arguments, input)
 		if err == nil {

@@ -119,8 +119,10 @@ artifacts. They skip attestations and GitHub release publication.
 - `internal/config`, `internal/identity`, `internal/attestation`, and
   `internal/buildinfo` own configuration, signing/key lifecycle, deployment
   measurements, and embedded build metadata, respectively.
-- `internal/identifier` and `internal/strictjson` define shared identifier and
-  lossless text checks. `internal/testutil` contains test fixtures only.
+- `internal/identifier` checks identifiers. `internal/strictjson.DecodeFields`
+  rejects lossy text, duplicate fields and unknown struct fields in config,
+  approval and peer rotation records. MCP dictionaries use case-sensitive keys.
+  `internal/testutil` contains test fixtures only.
 
 ## Compatibility and proof
 

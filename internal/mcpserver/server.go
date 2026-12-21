@@ -50,60 +50,47 @@ func New(channel Channel, version string) *mcp.Server {
 	}, &mcp.ServerOptions{
 		Instructions: "Transfer only signed, policy-guarded text envelopes between configured Turnwire peers. Carry send_message envelopes to receive_message on the destination, then carry acknowledgements back to confirm_delivery.",
 		// Override the SDK's historical default logging capability. Turnwire
-		// exposes only its explicitly registered tool over MCP.
+		// exposes only its explicitly registered tools over MCP.
 		Capabilities: &mcp.ServerCapabilities{},
 	})
 
-	nonDestructive := false
-	openWorld := true
+	// Even inbox reads append audit records, so none of these calls is read-only.
+	audited := &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(true)}
 	addMailboxTool(server, &mcp.Tool{
 		Name:        "send_message",
 		Title:       "Send message",
 		Description: "Guard and sign text for one configured peer. Transfer only a returned released envelope; review_required needs local CLI approval.",
-		Annotations: &mcp.ToolAnnotations{
-			// Every call appends audit records, so it is neither read-only nor idempotent.
-			ReadOnlyHint:    false,
-			DestructiveHint: &nonDestructive,
-			IdempotentHint:  false,
-			OpenWorldHint:   &openWorld,
-		},
+		Annotations: audited,
 	}, channel.Send)
 
 	addMailboxTool(server, &mcp.Tool{
 		Name: "receive_message", Title: "Receive message",
 		Description: "Verify a configured peer's signature, run the inbound guards, and commit the accepted message. Return a signed acknowledgement.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &openWorld},
+		Annotations: audited,
 	}, channel.Receive)
 
 	addMailboxTool(server, &mcp.Tool{
 		Name: "confirm_delivery", Title: "Confirm delivery",
 		Description: "Verify and record the destination peer's signed acknowledgement for a released message.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &openWorld},
+		Annotations: audited,
 	}, channel.Confirm)
 
 	addMailboxTool(server, &mcp.Tool{
 		Name: "list_messages", Title: "List messages",
 		Description: "Read guard-accepted messages from this endpoint's inbox. Every read is audited.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &openWorld},
+		Annotations: audited,
 	}, channel.Inbox)
 
 	type checkpointInput struct{}
-	closedWorld := false
 	addMailboxTool(server, &mcp.Tool{
 		Name: "audit_checkpoint", Title: "Audit checkpoint",
 		Description: "Return a signed checkpoint of the current local audit-chain head for independent storage and reconciliation.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &nonDestructive, IdempotentHint: false, OpenWorldHint: &closedWorld},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(context.Context, checkpointInput) (identity.Checkpoint, error) {
 		return channel.Checkpoint()
 	})
 
 	return server
-}
-
-func structuredResult() *mcp.CallToolResult {
-	// A non-nil empty content array prevents the SDK from duplicating the
-	// structured payload into text content.
-	return &mcp.CallToolResult{Content: []mcp.Content{}}
 }
 
 // publicToolError is the privacy boundary for failures returned over MCP.
