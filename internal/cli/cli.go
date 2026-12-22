@@ -69,6 +69,9 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 	command := rest[0]
 	commandArgs := rest[1:]
+	if len(commandArgs) == 1 && isHelp(commandArgs[0]) {
+		commandArgs, command = rest[:1], "help"
+	}
 	switch command {
 	case "help":
 		err = runHelp(commandArgs, stdout)
@@ -97,8 +100,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 0
 	}
 
-	var commandErr *commandError
-	if errors.As(err, &commandErr) {
+	if commandErr, ok := errors.AsType[*commandError](err); ok {
 		if !commandErr.reported {
 			writeError(stderr, commandErr.err)
 		}
@@ -109,6 +111,50 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	writeError(stderr, err)
 	return 1
+}
+
+func isHelp(arg string) bool { return arg == "--help" || arg == "-h" || arg == "-help" }
+
+func startsOption(flags *flag.FlagSet, arg string) bool {
+	name, prefixed := strings.CutPrefix(arg, "-")
+	if !prefixed {
+		return false
+	}
+	name, _, _ = strings.Cut(name, "=")
+	return strings.HasPrefix(name, "-") || isHelp(arg) || flags.Lookup(name) != nil
+}
+
+// Check each value before flag.Parse consumes a following flag or a duplicate
+// replaces it. An explicit = keeps literal values beginning with -- possible.
+func parseOptions(flags *flag.FlagSet, args []string) error {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !strings.HasPrefix(arg, "-") || arg == "--" || isHelp(arg) {
+			break
+		}
+		name, value, inline := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "=")
+		f := flags.Lookup(name)
+		if f == nil {
+			break
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		if !inline {
+			i++
+			if i == len(args) || startsOption(flags, args[i]) {
+				return fmt.Errorf("--%s requires a value", name)
+			}
+			value = args[i]
+		}
+		if value == "" && (name == "api-key-env" || name == "prompt-cache-retention") {
+			continue
+		}
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("--%s requires a non-blank value", name)
+		}
+	}
+	return flags.Parse(args)
 }
 
 func parseGlobal(args []string) (options, []string, bool, error) {
@@ -123,15 +169,18 @@ func parseGlobal(args []string) (options, []string, bool, error) {
 	flags.BoolVar(&opts.version, "version", false, "print build information")
 	flags.BoolVar(&help, "help", false, "show help")
 	flags.BoolVar(&help, "h", false, "show help")
-	if err := flags.Parse(args); err != nil {
+	if err := parseOptions(flags, args); err != nil {
 		return options{}, nil, false, err
+	}
+	if flags.NArg() == 0 && !opts.version && !help && (opts.configPath != "" || opts.dataDir != "") {
+		return options{}, nil, false, errors.New("--config and --data-dir require a path followed by a command")
 	}
 	return opts, flags.Args(), help, nil
 }
 
 func parseFlags(flags *flag.FlagSet, args []string, usage io.Writer, helpText string) ([]string, bool, error) {
 	flags.SetOutput(io.Discard)
-	if err := flags.Parse(args); err != nil {
+	if err := parseOptions(flags, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			if writeErr := writeOutput(usage, []byte(helpText)); writeErr != nil {
 				return nil, false, fmt.Errorf("write help: %w", writeErr)

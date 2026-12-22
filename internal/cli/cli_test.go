@@ -329,3 +329,40 @@ func TestLifecycleCertificateKeepsExistingOutput(t *testing.T) {
 		t.Fatalf("certificate = %q, err=%v", data, err)
 	}
 }
+
+func TestHelpAtEveryCommand(t *testing.T) {
+	for _, command := range []string{"help", "init", "serve", "version", "doctor", "checkpoint", "identity", "identity show", "identity rotate", "identity revoke", "peer", "peer add", "peer rotate", "peer remove", "approve", "log", "log list", "log verify", "log show", "log export"} {
+		for _, option := range []string{"--help", "-h"} {
+			args := append(strings.Fields(command), option)
+			var out, errs bytes.Buffer
+			if code := Run(t.Context(), args, nil, &out, &errs); code != 0 || !strings.HasPrefix(out.String(), "Usage:") || errs.Len() != 0 {
+				t.Errorf("%q: exit %d, stderr %s", args, code, errs.String())
+			}
+		}
+	}
+}
+
+func TestRejectMissingScopeBeforeOpeningEndpoint(t *testing.T) {
+	dir := testutil.PrivateTempDir(t)
+	t.Setenv("HOME", dir)
+	for _, command := range []string{"--config", "--data-dir", "log list --type", "log list --conversation", "identity rotate --force --output", "identity revoke --force --output", "log export --output", "init --identity", "init --policy", "init --deployment-id", "init --policy-version"} {
+		for _, value := range [][]string{nil, {""}, {" \t "}, {"--json"}} {
+			args := append(strings.Fields(command), value...)
+			if strings.HasPrefix(command, "--") {
+				args = append(args, "init")
+			}
+			var errs bytes.Buffer
+			if code := Run(t.Context(), args, nil, io.Discard, &errs); code != 2 || errs.Len() == 0 {
+				t.Errorf("%q: exit %d", args, code)
+			}
+		}
+	}
+	for _, args := range [][]string{{"--config", "-quiet", "init"}, {"--config=", "--config=valid", "doctor"}, {"log", "list", "--conversation=", "--conversation=valid"}, {"peer", "rotate", "name", " "}, {"log", "show", " "}} {
+		if code := Run(t.Context(), args, nil, io.Discard, io.Discard); code != 2 {
+			t.Errorf("%q: exit %d", args, code)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected endpoint writes: %v, %v", entries, err)
+	}
+}

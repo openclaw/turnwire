@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/openclaw/turnwire/internal/attestation"
@@ -262,7 +263,7 @@ func runLogShow(args []string, opts options, stdout io.Writer) error {
 	if err != nil || help {
 		return err
 	}
-	if len(rest) != 1 || rest[0] == "" {
+	if len(rest) != 1 || strings.TrimSpace(rest[0]) == "" {
 		return usageError("usage: turnwire log show [--json] ID")
 	}
 	id := rest[0]
