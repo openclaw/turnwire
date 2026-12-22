@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-22
+
+**Highlights:** A blank log filter returned the entire audit log, and a blank path could select an unintended endpoint. Both now produce errors. Every command supports `--help`.
+
 - Reject blank endpoint paths, log filters and operation targets before opening state. All commands, including peer operations and checkpoint, now print help and exit successfully on `--help`.
 
 ## 0.2.0 - 2026-12-21
