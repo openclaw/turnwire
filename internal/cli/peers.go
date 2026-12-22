@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/openclaw/turnwire/internal/config"
 	"github.com/openclaw/turnwire/internal/identity"
@@ -17,6 +18,9 @@ import (
 func runPeer(args []string, opts options, stdout io.Writer) error {
 	if len(args) == 0 {
 		return usageError("usage: turnwire peer <add|rotate|remove>")
+	}
+	if len(args) == 2 && (args[0] == "add" || args[0] == "rotate") && isHelp(args[1]) {
+		return writeOutput(stdout, []byte(peerHelp))
 	}
 	switch args[0] {
 	case "add":
@@ -31,7 +35,7 @@ func runPeer(args []string, opts options, stdout io.Writer) error {
 }
 
 func runPeerAdd(args []string, opts options, stdout io.Writer) error {
-	if len(args) != 2 {
+	if len(args) != 2 || strings.TrimSpace(args[0]) == "" || strings.TrimSpace(args[1]) == "" {
 		return usageError("usage: turnwire peer add NAME PUBLIC_KEY")
 	}
 	err := config.Update(opts.configPath, func(cfg *config.Config) error {
@@ -56,7 +60,7 @@ func runPeerAdd(args []string, opts options, stdout io.Writer) error {
 }
 
 func runPeerRotate(args []string, opts options, stdout io.Writer) error {
-	if len(args) != 2 {
+	if len(args) != 2 || strings.TrimSpace(args[0]) == "" || strings.TrimSpace(args[1]) == "" {
 		return usageError("usage: turnwire peer rotate NAME ROTATION_FILE")
 	}
 	file, err := os.Open(args[1])
@@ -106,7 +110,7 @@ func runPeerRemove(args []string, opts options, stdout io.Writer) error {
 	if err != nil || help {
 		return err
 	}
-	if len(rest) != 1 {
+	if len(rest) != 1 || strings.TrimSpace(rest[0]) == "" {
 		return usageError("usage: turnwire peer remove --force NAME")
 	}
 	if !force {

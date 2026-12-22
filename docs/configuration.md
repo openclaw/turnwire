@@ -13,6 +13,11 @@ Default locations:
 Linux ignores relative values of `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
 
 Global `--config PATH` and `--data-dir PATH` overrides precede the command.
+Omit optional paths and `log list` filters to use their defaults. Explicit
+blank paths, peer names, IDs and filters are errors, even on repeated flags.
+Use `--policy=--text` for a literal value beginning with two dashes.
+Every command supports `--help` without opening the endpoint.
+
 `init` applies defaults only when a flag is omitted: explicit
 `--api-key-env=''`, `--prompt-cache-retention=''`, and `--allow-remote=false`
 are preserved. Explicit empty values for required settings are rejected.

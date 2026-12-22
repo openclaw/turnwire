@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject blank endpoint paths, log filters and operation targets before opening state. All commands, including peer operations and checkpoint, now print help and exit successfully on `--help`.
+
 ## 0.2.0 - 2026-12-21
 
 **Highlights:** Pending reviews now require local approval across retries and restarts. Security fixes bind transfer history to the original endpoint and patch vulnerabilities in the Go standard library.
