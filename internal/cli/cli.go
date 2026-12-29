@@ -56,6 +56,10 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 0
 	}
 	if help || len(rest) == 0 {
+		if !help && (opts.configPath != "" || opts.dataDir != "") {
+			writeError(stderr, errors.New("--config and --data-dir require a path followed by a command"))
+			return 2
+		}
 		if err := writeRootHelp(stdout); err != nil {
 			writeError(stderr, err)
 			return 1
@@ -171,9 +175,6 @@ func parseGlobal(args []string) (options, []string, bool, error) {
 	flags.BoolVar(&help, "h", false, "show help")
 	if err := parseOptions(flags, args); err != nil {
 		return options{}, nil, false, err
-	}
-	if flags.NArg() == 0 && !opts.version && !help && (opts.configPath != "" || opts.dataDir != "") {
-		return options{}, nil, false, errors.New("--config and --data-dir require a path followed by a command")
 	}
 	return opts, flags.Args(), help, nil
 }
